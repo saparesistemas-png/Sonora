@@ -1,0 +1,20 @@
+{
+  "name": "Sonora AI Music Studio • Heniza Corp",
+  "short_name": "Sonora Studio",
+  "description": "Estúdio inteligente de composição, arranjo em 18 ritmos, clonagem vocal, mixagem DAW e distribuição musical da Heniza Corp.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#030706",
+  "theme_color": "#07120e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["music", "audio", "multimedia", "productivity"]
+}

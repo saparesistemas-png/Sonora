@@ -1,0 +1,8 @@
+{
+  "name": "Sonora AI Studio • Heniza Corp",
+  "description": "Estúdio profissional de composição com IA, arranjo em 6 pistas, clonagem vocal e distribuição musical pela Heniza Corp.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
+
