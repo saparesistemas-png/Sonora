@@ -1,5 +1,5 @@
-import React from "react";
-import { BadgeCheck, Mic2, Music4, Sparkles } from "lucide-react";
+import React, { useState } from "react";
+import { BadgeCheck, Check, Copy, Mic2, Music4, Sparkles } from "lucide-react";
 
 const PLANS = [
   {
@@ -10,19 +10,29 @@ const PLANS = [
   },
   {
     name: "Criador",
-    price: "em breve · Pix",
+    price: "via Pix",
     items: ["Gerações extras sem esperar o dia seguinte", "Prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
     highlight: true,
   },
   {
     name: "Sob encomenda",
-    price: "orçamento · Pix",
+    price: "orçamento via Pix",
     items: ["Jingle para seu comércio ou marca", "Música de homenagem e aniversário", "Trilha para Reels, igrejas e eventos", "Entrega com letra e arquivo masterizado"],
     highlight: false,
   },
 ];
 
-export const CommercialPanel: React.FC = () => (
+export const CommercialPanel: React.FC = () => {
+  const [copied, setCopied] = useState(false);
+  const pixKey = "henizacult@gmail.com";
+  const copyPix = async () => {
+    try {
+      await navigator.clipboard.writeText(pixKey);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {}
+  };
+  return (
   <section className="rounded-3xl border border-emerald-500/30 bg-[#040f0b]/95 p-6 space-y-5">
     <header className="space-y-1">
       <h2 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
@@ -55,8 +65,35 @@ export const CommercialPanel: React.FC = () => (
       <p className="flex gap-2"><Mic2 className="shrink-0 text-emerald-400" size={18} /> Clone apenas a sua voz ou vozes com consentimento expresso do dono.</p>
       <p className="flex gap-2"><Music4 className="shrink-0 text-emerald-400" size={18} /> Ao publicar, declare o uso de IA na distribuidora (ex.: AI Credits da DistroKid).</p>
     </div>
+    <div className="rounded-2xl border border-emerald-400/40 bg-emerald-400/10 p-5 space-y-3">
+      <h3 className="font-bold text-white">Pagar via Pix</h3>
+      <p className="text-sm text-slate-300">
+        Chave Pix (e-mail) da HENIZA Cult. Depois de pagar, envie o comprovante para o mesmo e-mail
+        informando o plano ou a encomenda desejada.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <code className="rounded-xl bg-black/40 border border-white/10 px-4 py-2.5 text-emerald-300 font-mono text-sm break-all">
+          {pixKey}
+        </code>
+        <button
+          type="button"
+          onClick={copyPix}
+          className="flex items-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 font-bold text-black active:scale-95 transition-transform"
+        >
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+          {copied ? "Chave copiada" : "Copiar chave Pix"}
+        </button>
+        <a
+          href={`mailto:${pixKey}?subject=${encodeURIComponent("Sonora — plano/encomenda")}`}
+          className="rounded-full border border-emerald-400/50 px-5 py-2.5 font-bold text-emerald-300"
+        >
+          Enviar comprovante
+        </a>
+      </div>
+    </div>
     <p className="text-xs text-slate-500">
       Sonora AI Studio · HENIZA Cult · sonora.heniza.com — letra e melodia devem ser originais; não imite artistas nem use letras protegidas.
     </p>
   </section>
-);
+  );
+};
