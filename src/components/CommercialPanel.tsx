@@ -5,7 +5,7 @@ const PLANS = [
   {
     name: "Grátis",
     price: "R$ 0",
-    items: ["15 clipes de 30s por mês no motor ACE-Step", "Para testar ideias e refrões", "Download do áudio gerado", "Uso comercial com declaração de IA"],
+    items: ["3 músicas completas grátis por mês", "Motor ACE-Step, download liberado", "Download do áudio gerado", "Uso comercial com declaração de IA"],
     highlight: false,
   },
   {

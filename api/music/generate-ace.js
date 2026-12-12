@@ -2,7 +2,7 @@ export const config = { maxDuration: 300 };
 const dailyUsage = new Map();
 function checkDailyLimit(req, hasOwnToken) {
   if (hasOwnToken) return true;
-  const limit = Number(process.env.SONORA_MONTHLY_LIMIT) || 15;
+  const limit = Number(process.env.SONORA_MONTHLY_LIMIT) || 3;
   const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
   const day = new Date().toISOString().slice(0, 7);
   const key = `${day}:${ip}`;
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     const space = (process.env.ACE_STEP_SPACE_URL || "https://johnblick187-tk-ace-step.hf.space").replace(/\/$/, "");
     const headers = { "Content-Type": "application/json" };
     if (!checkDailyLimit(req, Boolean(hfToken))) {
-      return res.status(429).json({ error: "Limite gratuito do mês atingido (15 gerações). Volte no próximo mês ou use seu próprio token gratuito do Hugging Face para continuar.", code: "DAILY_LIMIT" });
+      return res.status(429).json({ error: "Limite gratuito do mês atingido (3 músicas completas). Volte no próximo mês ou use seu próprio token gratuito do Hugging Face para continuar.", code: "DAILY_LIMIT" });
     }
     const token = hfToken || process.env.HF_TOKEN;
     if (token) headers.Authorization = `Bearer ${token}`;

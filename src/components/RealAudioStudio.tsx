@@ -136,7 +136,7 @@ export const RealAudioStudio: React.FC = () => {
           onChange={(e) => { setHfToken(e.target.value); try { localStorage.setItem("sonora_hf_token", e.target.value); } catch {} }}
         />
       </details>
-      <p className="text-xs opacity-70">Plano grátis: 15 gerações por mês · você usou {usedToday} neste mês neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
+      <p className="text-xs opacity-70">Plano grátis: 3 músicas completas por mês · você usou {usedToday} neste mês neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
       {error && <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm">{error}</p>}
 
       {audioUrl && (
@@ -147,7 +147,16 @@ export const RealAudioStudio: React.FC = () => {
             <a href={audioUrl} download="sonora-musica" className="ml-auto flex items-center gap-2 font-semibold text-emerald-300">
               <Download size={16} /> Baixar áudio
             </a>
+            <a
+              href="https://www.tiktok.com/upload"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-full bg-white px-4 py-2 font-bold text-black"
+            >
+              Publicar no TikTok
+            </a>
           </div>
+          <p className="text-xs opacity-70">Para o TikTok: baixe o áudio, toque em Publicar no TikTok e envie o arquivo — ou grave um vídeo usando a música baixada como som.</p>
           {resultLyrics && (
             <details>
               <summary className="cursor-pointer text-sm font-semibold">Letra gerada</summary>
