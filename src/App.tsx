@@ -28,6 +28,7 @@ import {
 import { StudioHeader } from "./components/StudioHeader";
 import { PromptComposer } from "./components/PromptComposer";
 import { RealAudioStudio } from "./components/RealAudioStudio";
+import { CommercialPanel } from "./components/CommercialPanel";
 import { DAWArrangerTimeline } from "./components/DAWArrangerTimeline";
 import { DAWMixer } from "./components/DAWMixer";
 import { VoiceCloningStudio } from "./components/VoiceCloningStudio";
@@ -936,6 +937,7 @@ export default function App() {
                 </div>
               </div>
 
+              <CommercialPanel />
             </div>
 
           </div>

@@ -1,4 +1,16 @@
 export const config = { maxDuration: 300 };
+const dailyUsage = new Map();
+function checkDailyLimit(req, hasOwnToken) {
+  if (hasOwnToken) return true;
+  const limit = Number(process.env.SONORA_DAILY_LIMIT) || 5;
+  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${day}:${ip}`;
+  const used = dailyUsage.get(key) || 0;
+  if (used >= limit) return false;
+  dailyUsage.set(key, used + 1);
+  return true;
+}
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido" });
   try {
@@ -6,6 +18,9 @@ export default async function handler(req, res) {
     if (!prompt && !lyrics) return res.status(400).json({ error: "Descreva a música ou envie a letra." });
     const space = (process.env.ACE_STEP_SPACE_URL || "https://johnblick187-tk-ace-step.hf.space").replace(/\/$/, "");
     const headers = { "Content-Type": "application/json" };
+    if (!checkDailyLimit(req, Boolean(hfToken))) {
+      return res.status(429).json({ error: "Limite gratuito de hoje atingido (5 gerações). Volte amanhã ou use seu próprio token gratuito do Hugging Face para continuar.", code: "DAILY_LIMIT" });
+    }
     const token = hfToken || process.env.HF_TOKEN;
     if (token) headers.Authorization = `Bearer ${token}`;
     const caption = [genreHint, prompt].filter(Boolean).join(", ") || "pop brasileiro, voz expressiva";
