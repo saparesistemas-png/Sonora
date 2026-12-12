@@ -10,14 +10,14 @@ const PLANS = [
   },
   {
     name: "Criador",
-    price: "via Pix",
-    items: ["Gerações extras sem esperar o dia seguinte", "Prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
+    price: "R$ 19,90/mês via Pix",
+    items: ["30 gerações por mês sem esperar o dia seguinte", "Prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
     highlight: true,
   },
   {
     name: "Sob encomenda",
-    price: "orçamento via Pix",
-    items: ["Jingle para seu comércio ou marca", "Música de homenagem e aniversário", "Trilha para Reels, igrejas e eventos", "Entrega com letra e arquivo masterizado"],
+    price: "a partir de R$ 49,90 via Pix",
+    items: ["Jingle para seu comércio ou marca — a partir de R$ 99,90", "Música de homenagem e aniversário — R$ 49,90", "Trilha para Reels, igrejas e eventos", "Entrega com letra e arquivo masterizado"],
     highlight: false,
   },
 ];
