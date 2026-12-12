@@ -1003,9 +1003,8 @@ export class AudioEngine {
             const lyricKey = `${sec.id}_${lineIdx}`;
             if (this.lastSpokenLyricIndex !== lyricKey) {
               this.lastSpokenLyricIndex = lyricKey;
-              if (this.isTrackAudible("vocals", sec.activeTracks)) {
-                this.singLyricWithWebSpeech(line.text, this.voiceProfile, this.currentSong.genre, lineDur);
-              }
+              // Prévia de arranjo é instrumental: sem voz falada (speechSynthesis)
+              // linha a linha, que soava picotada e não é canto.
             }
 
             if (this.onLyricSyncCallback) {
@@ -1033,40 +1032,10 @@ export class AudioEngine {
     }, 35);
   }
 
-  private singLyricWithWebSpeech(text: string, profile: VoiceProfile | null, genre: string = "Pop", lineDurationSec: number = 4) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    if (!text || (text.startsWith("(") && text.endsWith(")"))) return; // Skip instrument description notes
-
-    try {
-      window.speechSynthesis.cancel(); // Stop prior line
-      const cleanText = text.replace(/\[.*?\]|\(.*?\)/g, "").trim();
-      if (!cleanText) return;
-
-      const utterance = new SpeechSynthesisUtterance(cleanText);
-      utterance.lang = "pt-BR";
-
-      // Select natural sounding voice if available
-      const voices = window.speechSynthesis.getVoices();
-      if (voices && voices.length > 0) {
-        const ptVoice = voices.find(v => v.lang.includes("pt-BR") || v.lang.includes("pt_BR") || v.lang.includes("pt"));
-        if (ptVoice) {
-          utterance.voice = ptVoice;
-        }
-      }
-
-      // Modulate speech rate dynamically to fit into musical measure line duration
-      const wordsCount = cleanText.split(/\s+/).length;
-      const idealRate = Math.max(0.85, Math.min(1.35, (wordsCount / Math.max(1.5, lineDurationSec * 0.75))));
-      utterance.rate = idealRate;
-
-      // Modulate pitch and volume based on profile & mixer
-      const pitchOffset = profile?.brightness ? (profile.brightness - 50) / 100 : 0.1;
-      utterance.pitch = Math.max(0.75, Math.min(1.35, 1.05 + pitchOffset * 0.25));
-      utterance.volume = (this.trackVolumes.vocals ?? 0.95) * (this.masterSettings.volume ?? 0.92);
-
-      this.currentUtterance = utterance;
-      window.speechSynthesis.speak(utterance);
-    } catch (e) {}
+  private singLyricWithWebSpeech(_text: string, _profile: VoiceProfile | null, _genre: string = "Pop", _lineDurationSec: number = 4) {
+    // Intencionalmente vazio: a prévia de arranjo não usa voz falada do
+    // navegador. Canto de verdade vem do motor de áudio real (ACE-Step/Lyria).
+    return;
   }
 
   private isTrackAudible(track: TrackType, activeTracks?: string[]): boolean {
@@ -2152,16 +2121,6 @@ export class AudioEngine {
       this.synthVocalFormantNote(ctx, noteTime, freq, noteDuration * 0.9, dest, voiceToUse, 0.9);
     });
 
-    // Also speak a short preview greeting in the cloned voice
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        const text = voiceToUse?.name ? `Olá, esta é a voz clonada de ${voiceToUse.name}` : "Voz clonada ativada no estúdio";
-        const utt = new SpeechSynthesisUtterance(text);
-        utt.lang = "pt-BR";
-        utt.rate = 1.05;
-        window.speechSynthesis.speak(utt);
-      } catch (e) {}
-    }
   }
 
   // --- LOSSLESS 24-BIT / 48KHZ OFFLINE STEM RENDERING ---

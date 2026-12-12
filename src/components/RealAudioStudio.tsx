@@ -1,6 +1,68 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AudioLines, Download, Loader2, Sparkles } from "lucide-react";
 import { saveVaultSong } from "../services/songVault";
+
+
+// Detecta o formato real pelos bytes iniciais (o servidor pode rotular errado).
+function detectAudioMime(bytes: Uint8Array, fallback?: string): string {
+  const head = String.fromCharCode(...bytes.slice(0, 4));
+  if (head === "RIFF") return "audio/wav";
+  if (head.startsWith("ID3") || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return "audio/mpeg";
+  if (head === "OggS") return "audio/ogg";
+  if (head === "fLaC") return "audio/flac";
+  return fallback && fallback.startsWith("audio/") ? fallback : "audio/wav";
+}
+function extensionFor(mime: string): string {
+  return mime === "audio/mpeg" ? "mp3" : mime === "audio/ogg" ? "ogg" : mime === "audio/flac" ? "flac" : "wav";
+}
+// Normalização leve de pico (-1 dB) reencodando em WAV 16-bit, sem distorcer.
+// Se qualquer etapa falhar, devolve o blob original.
+async function normalizePeak(blob: Blob): Promise<Blob> {
+  try {
+    const ctx = new AudioContext();
+    const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+    let peak = 0;
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      const data = buffer.getChannelData(ch);
+      for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+    }
+    if (!peak || peak >= 0.89) { await ctx.close(); return blob; }
+    const gain = 0.89 / peak;
+    const channels = Math.min(2, buffer.numberOfChannels);
+    const frames = buffer.length;
+    const out = new DataView(new ArrayBuffer(44 + frames * channels * 2));
+    const writeStr = (off: number, str: string) => { for (let i = 0; i < str.length; i++) out.setUint8(off + i, str.charCodeAt(i)); };
+    writeStr(0, "RIFF"); out.setUint32(4, 36 + frames * channels * 2, true); writeStr(8, "WAVEfmt ");
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, channels, true);
+    out.setUint32(24, buffer.sampleRate, true); out.setUint32(28, buffer.sampleRate * channels * 2, true);
+    out.setUint16(32, channels * 2, true); out.setUint16(34, 16, true); writeStr(36, "data");
+    out.setUint32(40, frames * channels * 2, true);
+    let off = 44;
+    for (let i = 0; i < frames; i++) {
+      for (let ch = 0; ch < channels; ch++) {
+        const sample = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i] * gain));
+        out.setInt16(off, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true); off += 2;
+      }
+    }
+    await ctx.close();
+    return new Blob([out.buffer], { type: "audio/wav" });
+  } catch { return blob; }
+}
+
+
+const BR_PRESETS = [
+  { name: "Sertanejo universitário", prompt: "sertanejo universitário brasileiro, violão de aço, sanfona, baixo marcado, refrão grudento para cantar junto, voz masculina forte e afinada, português brasileiro claro" },
+  { name: "Forró / piseiro", prompt: "forró piseiro brasileiro dançante, sanfona, zabumba, triângulo e baixo eletrônico, andamento animado, voz nordestina expressiva, português brasileiro claro" },
+  { name: "Pagode", prompt: "pagode romântico brasileiro, cavaquinho, tantã, pandeiro, coro no refrão, voz suave e emotiva, português brasileiro claro" },
+  { name: "Bossa / MPB", prompt: "bossa nova e MPB acústica, violão de nylon com harmonia rica, piano suave, voz intimista, português brasileiro claro" },
+  { name: "Funk carioca", prompt: "funk carioca brasileiro, beat tamborzão, grave pesado, refrão repetitivo e marcante, voz com atitude, português brasileiro claro" },
+  { name: "Gospel / worship", prompt: "gospel worship brasileiro, piano, cordas, bateria crescente, coro no refrão, voz potente e emocionante, português brasileiro claro" },
+  { name: "Trap BR", prompt: "trap brasileiro, 808 grave, hi-hats rápidos, piano melancólico, flow melódico autotune leve, português brasileiro claro" },
+  { name: "Rock nacional", prompt: "rock nacional brasileiro, guitarras com drive, bateria seca, baixo pulsante, refrão de arena, voz rasgada, português brasileiro claro" },
+];
+const STRUCTURE_TAGS = ["[Intro]", "[Verso]", "[Pré-refrão]", "[Refrão]", "[Ponte]", "[Refrão final]", "[Outro]"];
+type Take = { url: string; name: string; seed?: number; seconds: number; model: string };
+type HistoryItem = { at: string; prompt: string; seed?: number; duration: number; seconds: number; model: string };
 
 type Mode = "clip" | "full";
 type Engine = "ace" | "lyria";
@@ -16,6 +78,21 @@ export const RealAudioStudio: React.FC = () => {
   const [audioUrl, setAudioUrl] = useState("");
   const [resultLyrics, setResultLyrics] = useState("");
   const [meta, setMeta] = useState("");
+  const [duration, setDuration] = useState(90);
+  const [seed, setSeed] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const [downloadName, setDownloadName] = useState("sonora-musica.wav");
+  const [takes, setTakes] = useState(1);
+  const [results, setResults] = useState<Take[]>([]);
+  const [loop, setLoop] = useState(false);
+  const [history, setHistory] = useState<HistoryItem[]>(() => { try { return JSON.parse(localStorage.getItem("sonora_history") || "[]"); } catch { return []; } });
+  const startedRef = useRef(0);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedRef.current) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
+  const stage = elapsed < 15 ? "Enviando o pedido ao motor de geração…" : elapsed < 90 ? "Na fila / gerando a música — a fila gratuita pode demorar alguns minutos." : "Ainda gerando. Se passar de ~5 minutos, cancele e tente de novo; fila gratuita cheia é a causa mais comum.";
   const [consent, setConsent] = useState(false);
   const [hfToken, setHfToken] = useState(() => { try { return localStorage.getItem("sonora_hf_token") || ""; } catch { return ""; } });
   const [accessCode, setAccessCode] = useState(() => { try { return localStorage.getItem("sonora_access_code") || ""; } catch { return ""; } });
@@ -29,32 +106,51 @@ export const RealAudioStudio: React.FC = () => {
 
   const generate = async () => {
     if (busy || !consent || (!prompt.trim() && !lyrics.trim())) return;
+    for (let take = 0; take < takes; take++) {
+      const ok = await generateOne(take);
+      if (!ok) break;
+    }
+  };
+
+  const generateOne = async (take: number): Promise<boolean> => {
     setBusy(true);
     setError("");
+    setElapsed(0);
+    startedRef.current = Date.now();
     try {
-      const response = await fetch(engine === "ace" ? "/api/music/generate-ace" : "/api/music/generate-audio", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : 150, hfToken: hfToken.trim() || undefined, accessCode: accessCode.trim() || undefined }),
-      });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 290000);
+      let response: Response;
+      try {
+        response = await fetch(engine === "ace" ? "/api/music/generate-ace" : "/api/music/generate-audio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : duration, seed: seed.trim() ? Number(seed.trim()) + take : undefined, hfToken: hfToken.trim() || undefined, accessCode: accessCode.trim() || undefined }),
+        });
+      } catch (e: any) {
+        throw new Error(e?.name === "AbortError" ? "A geração passou de ~5 minutos e foi interrompida (fila gratuita cheia é a causa mais comum). Tente novamente — durações menores, como 60s, costumam voltar mais rápido." : (e?.message || "Falha de rede ao gerar."));
+      } finally { clearTimeout(timeout); }
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.audioBase64) {
         throw new Error(data?.error || "Não foi possível gerar o áudio real.");
       }
       const bytes = Uint8Array.from(atob(data.audioBase64), (c) => c.charCodeAt(0));
-      const blob = new Blob([bytes], { type: data.mimeType || "audio/mpeg" });
+      const mime = detectAudioMime(bytes, data.mimeType);
+      const blob = await normalizePeak(new Blob([bytes], { type: mime }));
+      setDownloadName(`sonora-musica.${extensionFor(blob.type || mime)}`);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       setAudioUrl(url);
       setResultLyrics(data.lyrics || "");
-      setMeta(`${data.model} · custo estimado US$ ${Number(data.estimatedCostUsd || 0).toFixed(2)}`);
+      setMeta(`${data.model} · custo estimado US$ ${Number(data.estimatedCostUsd || 0).toFixed(2)}${data.seed !== undefined && data.seed !== null ? ` · seed ${data.seed} (reuse para repetir o resultado)` : ""} · gerado em ${Math.floor((Date.now() - startedRef.current) / 1000)}s`);
       try {
         await saveVaultSong({
           title: (prompt.trim() || "Música Sonora").slice(0, 60),
           prompt: prompt.trim(),
           lyrics: data.lyrics || lyrics.trim(),
-          mimeType: data.mimeType || "audio/wav",
+          mimeType: mime,
           audioBase64: data.audioBase64,
         });
         window.dispatchEvent(new Event("sonora-song-saved"));
@@ -62,8 +158,13 @@ export const RealAudioStudio: React.FC = () => {
       const next = usedToday + 1;
       setUsedToday(next);
       try { localStorage.setItem("sonora_usage", JSON.stringify({ day: new Date().toISOString().slice(0, 7), count: next })); } catch {}
+      setResults((prev) => [{ url, name: `sonora-musica.${extensionFor(blob.type || mime)}`, seed: data.seed, seconds: Math.floor((Date.now() - startedRef.current) / 1000), model: data.model }, ...prev].slice(0, 8));
+      const item: HistoryItem = { at: new Date().toISOString(), prompt: prompt.trim(), seed: data.seed, duration: mode === "clip" ? 30 : duration, seconds: Math.floor((Date.now() - startedRef.current) / 1000), model: data.model };
+      setHistory((prev) => { const next = [item, ...prev].slice(0, 30); try { localStorage.setItem("sonora_history", JSON.stringify(next)); } catch {} return next; });
+      return true;
     } catch (err: any) {
       setError(err?.message || "Falha ao gerar áudio real.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -76,12 +177,17 @@ export const RealAudioStudio: React.FC = () => {
         <div>
           <h3 className="font-bold text-lg">Motor de áudio real · {engine === "ace" ? "ACE-Step 1.5 (grátis)" : "Lyria 3.5"}</h3>
           <p className="text-sm opacity-80">
-            Música completa cantada de verdade — não é a prévia sintetizada do estúdio.
+            Este é o fluxo principal: música cantada de verdade. A prévia sintetizada, mais abaixo, é só para testar arranjo.
             ACE-Step é modelo aberto e gratuito; Lyria é opcional, com chave paga própria.
           </p>
         </div>
       </header>
 
+      <div className="flex flex-wrap gap-2">
+        {BR_PRESETS.map((preset) => (
+          <button key={preset.name} type="button" onClick={() => setPrompt(preset.prompt)} className="rounded-full border border-emerald-400/40 px-3 py-1.5 text-xs font-semibold hover:bg-emerald-400/10">{preset.name}</button>
+        ))}
+      </div>
       <label className="block text-sm font-semibold">
         Direção da música
         <textarea
@@ -102,6 +208,11 @@ export const RealAudioStudio: React.FC = () => {
         />
       </label>
 
+      <div className="flex flex-wrap gap-2">
+        {STRUCTURE_TAGS.map((tag) => (
+          <button key={tag} type="button" onClick={() => setLyrics((prev) => `${prev}${prev && !prev.endsWith("\n") ? "\n" : ""}${tag}\n`)} className="rounded-full border border-white/15 px-3 py-1 text-xs hover:bg-white/10">{tag}</button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-full border border-white/15 overflow-hidden">
           <button type="button" onClick={() => setEngine("ace")} className={`px-4 py-2 text-sm ${engine === "ace" ? "bg-emerald-400 text-black font-bold" : ""}`}>
@@ -119,6 +230,27 @@ export const RealAudioStudio: React.FC = () => {
             Música completa
           </button>
         </div>
+        {mode === "full" && (
+          <label className="flex items-center gap-2 text-sm">
+            Duração
+            <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="rounded-full border border-white/15 bg-black/30 px-3 py-2">
+              <option value={60}>60s (mais rápido)</option>
+              <option value={90}>90s</option>
+              <option value={120}>120s</option>
+            </select>
+          </label>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          Seed (opcional)
+          <input value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9]/g, ""))} placeholder="aleatória" inputMode="numeric" className="w-28 rounded-full border border-white/15 bg-black/30 px-3 py-2" />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          Tomadas
+          <select value={takes} onChange={(e) => setTakes(Number(e.target.value))} className="rounded-full border border-white/15 bg-black/30 px-3 py-2">
+            <option value={1}>1 tomada</option>
+            <option value={2}>2 tomadas (escolher a melhor)</option>
+          </select>
+        </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={instrumental} onChange={(e) => setInstrumental(e.target.checked)} />
           Só instrumental
@@ -130,7 +262,7 @@ export const RealAudioStudio: React.FC = () => {
           className="ml-auto flex items-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 font-bold text-black disabled:opacity-40"
         >
           {busy ? <Loader2 className="animate-spin" size={18} /> : <Sparkles size={18} />}
-          {busy ? "Gerando áudio real…" : "Gerar áudio real"}
+          {busy ? `Gerando… ${elapsed}s` : "Gerar música (áudio real)"}
         </button>
       </div>
 
@@ -159,14 +291,25 @@ export const RealAudioStudio: React.FC = () => {
         />
       </details>
       <p className="text-xs opacity-70">Plano grátis: 3 músicas completas por mês · você usou {usedToday} neste mês neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
-      {error && <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm">{error}</p>}
+      {busy && (
+        <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm" role="status">
+          <p className="font-semibold">{stage}</p>
+          <p className="opacity-80">Tempo decorrido: {elapsed}s. Não feche esta aba; o restante do estúdio continua utilizável.</p>
+        </div>
+      )}
+      {error && (
+        <div className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm">
+          <p>{error}</p>
+          <button type="button" onClick={generate} disabled={busy} className="mt-2 rounded-full bg-red-400 px-4 py-1.5 font-bold text-black disabled:opacity-40">Tentar novamente</button>
+        </div>
+      )}
 
       {audioUrl && (
         <div className="space-y-3 rounded-xl border border-white/10 bg-black/30 p-4">
-          <audio controls src={audioUrl} className="w-full" />
+          <audio controls loop={loop} src={audioUrl} className="w-full" />
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="opacity-70">{meta}</span>
-            <a href={audioUrl} download="sonora-musica" className="ml-auto flex items-center gap-2 font-semibold text-emerald-300">
+            <a href={audioUrl} download={downloadName} className="ml-auto flex items-center gap-2 font-semibold text-emerald-300">
               <Download size={16} /> Baixar áudio
             </a>
             <a
@@ -184,6 +327,7 @@ export const RealAudioStudio: React.FC = () => {
             <a href={`https://wa.me/?text=${encodeURIComponent("Criei uma música no Sonora AI Studio 🎵 https://sonora.heniza.com")}`} target="_blank" rel="noopener noreferrer" className="rounded-full bg-emerald-500 px-4 py-2 font-bold text-black">WhatsApp</a>
 
           </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> Repetir (loop)</label>
           <p className="text-xs opacity-70">Para TikTok e Instagram: baixe o áudio e envie o arquivo no app. Facebook, X, LinkedIn e WhatsApp abrem já com o link do Sonora para compartilhar.</p>
           {resultLyrics && (
             <details>
@@ -192,6 +336,29 @@ export const RealAudioStudio: React.FC = () => {
             </details>
           )}
         </div>
+      )}
+      {results.length > 1 && (
+        <div className="space-y-2">
+          <h4 className="font-bold">Tomadas geradas — ouça e escolha a melhor</h4>
+          {results.map((take, i) => (
+            <div key={`${take.url}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3">
+              <span className="text-sm font-semibold">Tomada {results.length - i}{take.seed !== undefined ? ` · seed ${take.seed}` : ""} · {take.seconds}s</span>
+              <audio controls src={take.url} className="min-w-56 flex-1" />
+              <a href={take.url} download={take.name} className="font-semibold text-emerald-300">Baixar</a>
+              {take.seed !== undefined && <button type="button" onClick={() => setSeed(String(take.seed))} className="text-sm underline">Reusar seed</button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {history.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold">Histórico de gerações neste navegador ({history.length})</summary>
+          <ul className="mt-2 space-y-1 text-xs opacity-80">
+            {history.map((item, i) => (
+              <li key={i}>{new Date(item.at).toLocaleString("pt-BR")} · {item.duration}s · {item.seconds}s de espera{item.seed !== undefined ? ` · seed ${item.seed}` : ""} · {item.prompt.slice(0, 80)}</li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );
