@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { BadgeCheck, Check, Copy, Mic2, Music4, Sparkles } from "lucide-react";
 import { InstallAppButton } from "./InstallAppButton";
+import { SongVaultPanel } from "./SongVaultPanel";
 
 const PLANS = [
   {
@@ -103,8 +104,20 @@ export const CommercialPanel: React.FC = () => {
         </a>
       </div>
     </div>
+    <SongVaultPanel />
+    <div className="rounded-2xl border border-white/10 bg-black/30 p-5 space-y-3">
+      <h3 className="font-bold text-white">Encomendar música</h3>
+      <p className="text-sm text-slate-300">Jingle, homenagem, aniversário ou trilha: conte a ideia, pague via Pix e receba a música pronta.</p>
+      <a
+        href={`mailto:${pixKey}?subject=${encodeURIComponent("Sonora — encomenda de música")}&body=${encodeURIComponent("Tipo (jingle/homenagem/trilha):\nPara quem/qual marca:\nEstilo musical:\nTexto que precisa aparecer:\nPrazo:\n")}`}
+        className="inline-block rounded-full bg-emerald-400 px-5 py-2.5 font-bold text-black"
+      >
+        Pedir encomenda por e-mail
+      </a>
+    </div>
     <p className="text-xs text-slate-500">
-      Sonora AI Studio · HENIZA Cult · sonora.heniza.com — letra e melodia devem ser originais; não imite artistas nem use letras protegidas.
+      Sonora AI Studio · HENIZA Cult · sonora.heniza.com — letra e melodia devem ser originais; não imite artistas nem use letras protegidas.{" "}
+      <a href="/privacidade.html" className="underline">Privacidade</a> · <a href="/termos.html" className="underline">Termos de Uso</a>
     </p>
   </section>
   );

@@ -14,11 +14,13 @@ function checkDailyLimit(req, hasOwnToken) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido" });
   try {
-    const { prompt, lyrics, durationSeconds, genreHint, tempoHint, keyHint, instrumental, hfToken } = req.body || {};
+    const { prompt, lyrics, durationSeconds, genreHint, tempoHint, keyHint, instrumental, hfToken, accessCode } = req.body || {};
     if (!prompt && !lyrics) return res.status(400).json({ error: "Descreva a música ou envie a letra." });
     const space = (process.env.ACE_STEP_SPACE_URL || "https://johnblick187-tk-ace-step.hf.space").replace(/\/$/, "");
     const headers = { "Content-Type": "application/json" };
-    if (!checkDailyLimit(req, Boolean(hfToken))) {
+    const validCodes = String(process.env.SONORA_ACCESS_CODES || "").split(",").map((c) => c.trim()).filter(Boolean);
+    const hasAccessCode = Boolean(accessCode && validCodes.includes(String(accessCode).trim()));
+    if (!checkDailyLimit(req, Boolean(hfToken) || hasAccessCode)) {
       return res.status(429).json({ error: "Limite gratuito do mês atingido (3 músicas completas). Volte no próximo mês ou use seu próprio token gratuito do Hugging Face para continuar.", code: "DAILY_LIMIT" });
     }
     const token = hfToken || process.env.HF_TOKEN;

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { AudioLines, Download, Loader2, Sparkles } from "lucide-react";
+import { saveVaultSong } from "../services/songVault";
 
 type Mode = "clip" | "full";
 type Engine = "ace" | "lyria";
@@ -17,6 +18,7 @@ export const RealAudioStudio: React.FC = () => {
   const [meta, setMeta] = useState("");
   const [consent, setConsent] = useState(false);
   const [hfToken, setHfToken] = useState(() => { try { return localStorage.getItem("sonora_hf_token") || ""; } catch { return ""; } });
+  const [accessCode, setAccessCode] = useState(() => { try { return localStorage.getItem("sonora_access_code") || ""; } catch { return ""; } });
   const [usedToday, setUsedToday] = useState(() => {
     try {
       const raw = JSON.parse(localStorage.getItem("sonora_usage") || "{}");
@@ -33,7 +35,7 @@ export const RealAudioStudio: React.FC = () => {
       const response = await fetch(engine === "ace" ? "/api/music/generate-ace" : "/api/music/generate-audio", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : 150, hfToken: hfToken.trim() || undefined }),
+        body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : 150, hfToken: hfToken.trim() || undefined, accessCode: accessCode.trim() || undefined }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.audioBase64) {
@@ -47,6 +49,16 @@ export const RealAudioStudio: React.FC = () => {
       setAudioUrl(url);
       setResultLyrics(data.lyrics || "");
       setMeta(`${data.model} · custo estimado US$ ${Number(data.estimatedCostUsd || 0).toFixed(2)}`);
+      try {
+        await saveVaultSong({
+          title: (prompt.trim() || "Música Sonora").slice(0, 60),
+          prompt: prompt.trim(),
+          lyrics: data.lyrics || lyrics.trim(),
+          mimeType: data.mimeType || "audio/wav",
+          audioBase64: data.audioBase64,
+        });
+        window.dispatchEvent(new Event("sonora-song-saved"));
+      } catch {}
       const next = usedToday + 1;
       setUsedToday(next);
       try { localStorage.setItem("sonora_usage", JSON.stringify({ day: new Date().toISOString().slice(0, 7), count: next })); } catch {}
@@ -134,6 +146,16 @@ export const RealAudioStudio: React.FC = () => {
           placeholder="hf_... (fica salvo só neste navegador)"
           value={hfToken}
           onChange={(e) => { setHfToken(e.target.value); try { localStorage.setItem("sonora_hf_token", e.target.value); } catch {} }}
+        />
+      </details>
+      <details>
+        <summary className="cursor-pointer text-sm font-semibold">Já paguei via Pix — tenho código de acesso</summary>
+        <input
+          type="text"
+          className="mt-2 w-full rounded-xl bg-black/30 border border-white/10 p-3 text-sm"
+          placeholder="Código recebido após o pagamento (fica salvo só neste navegador)"
+          value={accessCode}
+          onChange={(e) => { setAccessCode(e.target.value); try { localStorage.setItem("sonora_access_code", e.target.value); } catch {} }}
         />
       </details>
       <p className="text-xs opacity-70">Plano grátis: 3 músicas completas por mês · você usou {usedToday} neste mês neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
