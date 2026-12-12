@@ -2,11 +2,13 @@ import React, { useRef, useState } from "react";
 import { AudioLines, Download, Loader2, Sparkles } from "lucide-react";
 
 type Mode = "clip" | "full";
+type Engine = "ace" | "lyria";
 
 export const RealAudioStudio: React.FC = () => {
   const [prompt, setPrompt] = useState("");
   const [lyrics, setLyrics] = useState("");
   const [mode, setMode] = useState<Mode>("full");
+  const [engine, setEngine] = useState<Engine>("ace");
   const [instrumental, setInstrumental] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -20,10 +22,10 @@ export const RealAudioStudio: React.FC = () => {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/music/generate-audio", {
+      const response = await fetch(engine === "ace" ? "/api/music/generate-ace" : "/api/music/generate-audio", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental }),
+        body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : 150 }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.audioBase64) {
@@ -49,10 +51,10 @@ export const RealAudioStudio: React.FC = () => {
       <header className="flex items-start gap-3">
         <AudioLines className="mt-1 text-emerald-300" size={22} />
         <div>
-          <h3 className="font-bold text-lg">Motor de áudio real · Lyria 3.5</h3>
+          <h3 className="font-bold text-lg">Motor de áudio real · {engine === "ace" ? "ACE-Step 1.5 (grátis)" : "Lyria 3.5"}</h3>
           <p className="text-sm opacity-80">
-            Música completa cantada de verdade, gerada pelo modelo Lyria do Google — não é a prévia sintetizada do estúdio.
-            Clipe de 30s para testar a ideia (US$ 0,04) ou música inteira (US$ 0,08).
+            Música completa cantada de verdade — não é a prévia sintetizada do estúdio.
+            ACE-Step é modelo aberto e gratuito; Lyria é opcional, com chave paga própria.
           </p>
         </div>
       </header>
@@ -79,11 +81,19 @@ export const RealAudioStudio: React.FC = () => {
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-full border border-white/15 overflow-hidden">
+          <button type="button" onClick={() => setEngine("ace")} className={`px-4 py-2 text-sm ${engine === "ace" ? "bg-emerald-400 text-black font-bold" : ""}`}>
+            ACE-Step · grátis
+          </button>
+          <button type="button" onClick={() => setEngine("lyria")} className={`px-4 py-2 text-sm ${engine === "lyria" ? "bg-emerald-400 text-black font-bold" : ""}`}>
+            Lyria · chave própria
+          </button>
+        </div>
+        <div className="flex rounded-full border border-white/15 overflow-hidden">
           <button type="button" onClick={() => setMode("clip")} className={`px-4 py-2 text-sm ${mode === "clip" ? "bg-emerald-400 text-black font-bold" : ""}`}>
-            Clipe 30s · US$ 0,04
+            Clipe 30s
           </button>
           <button type="button" onClick={() => setMode("full")} className={`px-4 py-2 text-sm ${mode === "full" ? "bg-emerald-400 text-black font-bold" : ""}`}>
-            Música completa · US$ 0,08
+            Música completa
           </button>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -108,8 +118,8 @@ export const RealAudioStudio: React.FC = () => {
           <audio controls src={audioUrl} className="w-full" />
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="opacity-70">{meta}</span>
-            <a href={audioUrl} download="sonora-musica.mp3" className="ml-auto flex items-center gap-2 font-semibold text-emerald-300">
-              <Download size={16} /> Baixar MP3
+            <a href={audioUrl} download="sonora-musica" className="ml-auto flex items-center gap-2 font-semibold text-emerald-300">
+              <Download size={16} /> Baixar áudio
             </a>
           </div>
           {resultLyrics && (

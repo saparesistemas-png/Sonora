@@ -33,6 +33,80 @@ async function startServer() {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
+  // Free real audio generation via ACE-Step 1.5 (open model, MIT) on Hugging Face
+  app.post("/api/music/generate-ace", async (req, res) => {
+    try {
+      const { prompt, lyrics, durationSeconds, genreHint, tempoHint, keyHint, instrumental } = req.body || {};
+      if (!prompt && !lyrics) {
+        return res.status(400).json({ error: "Descreva a música ou envie a letra." });
+      }
+      const space = (process.env.ACE_STEP_SPACE_URL || "https://johnblick187-tk-ace-step.hf.space").replace(/\/$/, "");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (process.env.HF_TOKEN) headers.Authorization = `Bearer ${process.env.HF_TOKEN}`;
+      const caption = [genreHint, prompt].filter(Boolean).join(", ") || "pop brasileiro, voz expressiva";
+      const data = [
+        caption,
+        instrumental ? "" : (lyrics || ""),
+        Boolean(instrumental),
+        Math.min(300, Math.max(10, Number(durationSeconds) || 120)),
+        Number(tempoHint) || 0,
+        keyHint || "",
+        "4",
+        "pt",
+        "turbo",
+        8,
+        3.0,
+        -1,
+        true,
+        0.85,
+        2.0,
+        0.9,
+      ];
+      const join = await fetch(`${space}/gradio_api/call/compose`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ data }),
+      });
+      if (!join.ok) {
+        return res.status(502).json({
+          error: "O motor gratuito ACE-Step não aceitou o pedido agora (fila/cota do Hugging Face). Tente de novo em alguns minutos ou configure um HF_TOKEN gratuito no servidor.",
+          code: "ACE_JOIN_FAILED",
+        });
+      }
+      const { event_id } = await join.json();
+      const stream = await fetch(`${space}/gradio_api/call/compose/${event_id}`, { headers });
+      const text = await stream.text();
+      let payload: any = null;
+      for (const line of text.split("\n")) {
+        if (line.startsWith("data: ")) {
+          try { payload = JSON.parse(line.slice(6)); } catch {}
+        }
+      }
+      const first = Array.isArray(payload) ? payload[0] : null;
+      const fileUrl = first?.url || (first?.path ? `${space}/gradio_api/file=${first.path}` : null);
+      if (!fileUrl) {
+        return res.status(502).json({
+          error: "O ACE-Step não retornou áudio desta vez (fila gratuita cheia ou cota diária). Tente novamente ou use um HF_TOKEN gratuito para prioridade maior.",
+          code: "ACE_NO_AUDIO",
+        });
+      }
+      const audioRes = await fetch(fileUrl, { headers });
+      const buf = Buffer.from(await audioRes.arrayBuffer());
+      return res.json({
+        model: "ace-step-1.5-turbo",
+        engine: "ace-step",
+        mimeType: audioRes.headers.get("content-type") || "audio/wav",
+        audioBase64: buf.toString("base64"),
+        lyrics: lyrics || "",
+        estimatedCostUsd: 0,
+        metadata: Array.isArray(payload) ? payload[1] : null,
+      });
+    } catch (err: any) {
+      console.error("Error in /api/music/generate-ace:", err?.message || err);
+      return res.status(500).json({ error: "Falha ao gerar com o ACE-Step gratuito. Tente novamente.", code: "ACE_ERROR" });
+    }
+  });
+
   // Real audio generation via Google Lyria (full song with vocals)
   app.post("/api/music/generate-audio", async (req, res) => {
     try {
