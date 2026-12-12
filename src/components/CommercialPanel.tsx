@@ -5,13 +5,13 @@ const PLANS = [
   {
     name: "Grátis",
     price: "R$ 0",
-    items: ["5 gerações por dia no motor ACE-Step", "Clipe de 30s ou música completa", "Download do áudio gerado", "Uso comercial com declaração de IA"],
+    items: ["3 clipes de 30s por dia no motor ACE-Step", "Para testar ideias e refrões", "Download do áudio gerado", "Uso comercial com declaração de IA"],
     highlight: false,
   },
   {
     name: "Criador",
     price: "R$ 19,90/mês via Pix",
-    items: ["30 gerações por mês sem esperar o dia seguinte", "Prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
+    items: ["100 músicas completas por mês", "Sem limite diário e com prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
     highlight: true,
   },
   {

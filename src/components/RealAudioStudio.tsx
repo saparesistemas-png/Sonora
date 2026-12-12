@@ -136,7 +136,7 @@ export const RealAudioStudio: React.FC = () => {
           onChange={(e) => { setHfToken(e.target.value); try { localStorage.setItem("sonora_hf_token", e.target.value); } catch {} }}
         />
       </details>
-      <p className="text-xs opacity-70">Plano grátis: 5 gerações por dia · você usou {usedToday} hoje neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
+      <p className="text-xs opacity-70">Plano grátis: 3 gerações por dia · você usou {usedToday} hoje neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
       {error && <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm">{error}</p>}
 
       {audioUrl && (
