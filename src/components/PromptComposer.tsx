@@ -60,11 +60,11 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
     e.preventDefault();
     if (!lyricsOrTheme.trim() || isComposing) return;
 
-    setProgressStage("Compondo melodia, letra e arranjo com IA...");
+    setProgressStage("Montando a estrutura da prévia de arranjo...");
     const stages = [
       "Escrevendo arranjo harmônico e métrica da letra...",
-      `Configurando interpretação vocal para ${activeVoice.name}...`,
-      "Masterizando áudio em 24-bit..."
+      `Aplicando o timbre de referência ${activeVoice.name}...`,
+      "Preparando a prévia sintetizada..."
     ];
 
     let step = 0;
@@ -112,10 +112,10 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
           <div>
             <h2 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
               <Sparkles className="w-6 h-6 text-emerald-400" />
-              <span>Criar Nova Música</span>
+              <span>Prévia de Arranjo Sintetizada</span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-              Preencha os 3 campos abaixo para gerar sua música original:
+              Prévia instrumental gerada no navegador, sem canto. A música final cantada é gerada pelo motor de áudio real, acima.
             </p>
           </div>
         </div>
@@ -188,7 +188,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
           <div className="space-y-2">
             <label htmlFor="select_music_voice" className="text-sm font-bold text-white flex items-center gap-2">
               <Mic2 className="w-4 h-4 text-emerald-400" />
-              <span>3. Voz do Cantor(a)</span>
+              <span>3. Timbre de referência (prévia)</span>
             </label>
 
             <select
@@ -234,12 +234,12 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
           {isComposing ? (
             <>
               <RefreshCw className="w-5 h-5 animate-spin text-slate-950" />
-              <span>Gerando Música...</span>
+              <span>Gerando prévia...</span>
             </>
           ) : (
             <>
               <Wand2 className="w-5 h-5" />
-              <span>Criar Música Agora</span>
+              <span>Gerar Prévia de Arranjo</span>
             </>
           )}
         </button>

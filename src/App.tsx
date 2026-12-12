@@ -223,20 +223,20 @@ const INITIAL_DEMO_SONG: SongComposition = {
     tiktokHookTimestamp: "0:45 - 1:00",
   },
   compliance: {
-    certificateId: "CERT-HNZ-AUTORAL-2026-00412",
-    isrc: "BR-HNZ-26-00412",
-    upc: "789856123456",
+    certificateId: "",
+    isrc: "",
+    upc: "",
     publisher: "Heniza Corp Publishing & Music Group (Brasil / Global)",
     copyrightOwner: "Heniza Corp & Natanael Messias de Souza",
-    plagiarismRisk: "0.0% (Livre de Plágio - 100% Inédita)",
-    originalityScore: 99.8,
-    melodicFingerprint: "HZ-ORIG-SP-ACOUSTIC-8841",
-    harmonicUniqueness: "Progressão harmônica e contorno melódico 100% exclusivos com aberturas de acordes autorais em Bossa Nova contemporânea.",
-    lyricOriginality: "Métrica poética e versos 100% autorais, livres de apropriação indevida e conformes com a Lei 9.610/98.",
-    ecadStatus: "Conforme & Registrável (ECAD / UBC / Abramus / ASCAP / BMI)",
-    contentIdStatus: "Liberado para Monetização sem reivindicações (YouTube, Spotify, TikTok, Meta)",
+    plagiarismRisk: "",
+    originalityScore: 0,
+    melodicFingerprint: "",
+    harmonicUniqueness: "",
+    lyricOriginality: "",
+    ecadStatus: "",
+    contentIdStatus: "",
     verificationTimestamp: new Date().toISOString(),
-    auditorNotes: "Auditoria automática de originalidade sonora e métrica textual realizada com sucesso pelo Sistema de Conformidade Autoral Heniza Corp."
+    auditorNotes: "Verificação automática de originalidade ainda não disponível. Confira letra e melodia originais e declare o uso de IA antes de publicar."
   },
   voiceSync: {
     autoSyncEnabled: true,
@@ -976,6 +976,10 @@ export default function App() {
             {activeTab === "composer" && (
               <div className="space-y-6">
               <RealAudioStudio />
+              <details className="rounded-3xl border border-slate-700/60 bg-slate-950/60 p-4">
+                <summary className="cursor-pointer font-bold text-slate-200">Prévia de arranjo (sintetizada, sem canto) — opcional</summary>
+                <p className="mt-2 text-sm text-slate-400">Isto não é a música final: é uma prévia instrumental sintetizada no navegador para testar estrutura, estilo e andamento. Para gerar a música cantada de verdade, use o motor de áudio real acima.</p>
+                <div className="mt-4">
               <PromptComposer
                 onCompose={handleCompose}
                 voiceProfiles={voiceProfiles}
@@ -989,6 +993,8 @@ export default function App() {
                   audioEngine.setSongInstruments(inst);
                 }}
               />
+                </div>
+              </details>
               </div>
             )}
 

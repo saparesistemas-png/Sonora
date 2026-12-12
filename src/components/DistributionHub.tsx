@@ -390,11 +390,11 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
                   <h4 className="text-sm font-bold text-white flex items-center gap-2">
                     Conformidade Autoral & Anti-Plágio
                     <span className="text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                      100% Inédita
+                      Em breve
                     </span>
                   </h4>
                   <p className="text-[11px] text-slate-400">
-                    Música auditada contra bancos de direitos autorais (ECAD / Content ID)
+                    Verificação automática ainda não disponível — confira a originalidade antes de publicar
                   </p>
                 </div>
               </div>
@@ -403,42 +403,42 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
                 onClick={handleRunAudit}
                 disabled={isAuditingCompliance}
                 className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
-                title="Auditar originalidade melódica com Gemini"
+                title="Verificação ainda não disponível"
               >
                 <SearchCheck className={`w-3.5 h-3.5 ${isAuditingCompliance ? "animate-spin" : ""}`} />
-                <span>{isAuditingCompliance ? "Auditando..." : "Re-auditar"}</span>
+                <span>{isAuditingCompliance ? "Verificando..." : "Verificar"}</span>
               </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800/80">
                 <span className="text-[10px] text-slate-400 block">Risco de Plágio</span>
-                <span className="text-emerald-400 font-bold">{complianceData?.plagiarismRisk || "0.0% (Livre)"}</span>
+                <span className="text-emerald-400 font-bold">{complianceData?.plagiarismRisk || "Não verificado"}</span>
               </div>
               <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800/80">
                 <span className="text-[10px] text-slate-400 block">Originalidade</span>
-                <span className="text-sky-400 font-bold">{complianceData?.originalityScore || 99.8}%</span>
+                <span className="text-sky-400 font-bold">{complianceData?.originalityScore ? `${complianceData.originalityScore}%` : "Não disponível"}</span>
               </div>
               <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800/80">
                 <span className="text-[10px] text-slate-400 block">Status ECAD/UBC</span>
-                <span className="text-emerald-300 font-semibold truncate block" title="Conforme & Registrável">Conforme</span>
+                <span className="text-slate-300 font-semibold truncate block">Não verificado</span>
               </div>
               <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800/80">
                 <span className="text-[10px] text-slate-400 block">Content ID</span>
-                <span className="text-indigo-300 font-semibold truncate block" title="Livre de Reivindicações">100% Liberado</span>
+                <span className="text-slate-300 font-semibold truncate block">Não verificado</span>
               </div>
             </div>
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-[10px] font-mono text-slate-400 truncate max-w-[200px] sm:max-w-xs">
-                Hash: {complianceData?.melodicFingerprint || "HZ-MELODY-SAFE-88219"}
+                Hash: {complianceData?.melodicFingerprint || "Não disponível"}
               </span>
               <button
                 onClick={() => setShowCertificateModal(true)}
                 className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <FileCheck className="w-3.5 h-3.5" />
-                <span>Ver Certificado de Autenticidade</span>
+                <span>Certificado ainda não disponível</span>
               </button>
             </div>
           </div>
@@ -560,7 +560,7 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
                 <div>
                   <span className="text-[10px] text-slate-400 block font-mono">REGISTRO DIGITAL Nº</span>
                   <span className="text-emerald-400 font-mono font-bold text-sm">
-                    {complianceData?.certificateId || "CERT-HNZ-AUTORAL-2026-99412"}
+                    {complianceData?.certificateId || "Sem certificado"}
                   </span>
                 </div>
                 <div className="sm:text-right">
@@ -593,26 +593,26 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
                     Auditoria de Originalidade e Prevenção de Plágio
                   </span>
                   <span className="text-xs font-bold text-emerald-400 bg-emerald-900/60 px-2 py-0.5 rounded border border-emerald-700/50">
-                    {complianceData?.plagiarismRisk || "0.0% Risco de Plágio"}
+                    {complianceData?.plagiarismRisk || "Não verificado"}
                   </span>
                 </div>
 
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {complianceData?.auditorNotes || "A inteligência artificial Maestro Gemini auditou as linhas melódicas, progressões de acordes e estrutura lírica desta canção, certificando conformidade total com as leis de direitos autorais e ineditismo comercial."}
+                  {complianceData?.auditorNotes || "Verificação automática de originalidade ainda não disponível. Confira letra e melodia originais e declare o uso de IA antes de publicar."}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px] font-mono">
                   <div className="text-slate-300">
-                    <span className="text-slate-400">Harmonia:</span> {complianceData?.harmonicUniqueness || "100% Inédita"}
+                    <span className="text-slate-400">Harmonia:</span> {complianceData?.harmonicUniqueness || "Não verificado"}
                   </div>
                   <div className="text-slate-300">
-                    <span className="text-slate-400">Métrica Lírica:</span> {complianceData?.lyricOriginality || "Original Heniza Corp"}
+                    <span className="text-slate-400">Métrica Lírica:</span> {complianceData?.lyricOriginality || "Não verificado"}
                   </div>
                   <div className="text-slate-300">
-                    <span className="text-slate-400">Arrecadação ECAD:</span> <span className="text-emerald-400">{complianceData?.ecadStatus || "Registrável"}</span>
+                    <span className="text-slate-400">Arrecadação ECAD:</span> <span className="text-emerald-400">{complianceData?.ecadStatus || "Não verificado"}</span>
                   </div>
                   <div className="text-slate-300">
-                    <span className="text-slate-400">Monetização Content ID:</span> <span className="text-emerald-400">{complianceData?.contentIdStatus || "Liberado"}</span>
+                    <span className="text-slate-400">Monetização Content ID:</span> <span className="text-emerald-400">{complianceData?.contentIdStatus || "Não verificado"}</span>
                   </div>
                 </div>
               </div>
@@ -629,7 +629,7 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
                 </div>
                 <div className="bg-slate-900 p-2 rounded-lg border border-slate-800">
                   <span className="text-[9px] text-slate-400 block font-sans">HASH MELÓDICO</span>
-                  <span className="text-amber-400 font-bold truncate block">{complianceData?.melodicFingerprint || "HZ-SAFE-8841"}</span>
+                  <span className="text-amber-400 font-bold truncate block">{complianceData?.melodicFingerprint || "Não disponível"}</span>
                 </div>
               </div>
 

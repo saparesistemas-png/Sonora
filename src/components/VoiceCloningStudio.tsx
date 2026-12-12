@@ -210,7 +210,10 @@ export const VoiceCloningStudio: React.FC<VoiceCloningStudioProps> = ({
 
   return (
     <div id="voice_cloning_studio_container" className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl flex flex-col gap-6">
-      
+      <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm text-amber-100">
+        <strong>Clonagem de voz: em breve.</strong> Esta tela ainda não clona voz de verdade — gravar aqui não gera uma voz utilizável nas músicas. O canto atual vem do motor de áudio real, na aba Criador.
+      </div>
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <div>
@@ -219,13 +222,13 @@ export const VoiceCloningStudio: React.FC<VoiceCloningStudioProps> = ({
             Laboratório de Clonagem Vocal & Calibração de Timbre
           </h2>
           <p className="text-xs text-slate-400">
-            Grave ou envie amostras da sua voz para clonar a entonação, formantes e dinâmica nos arranjos originais.
+            Área em preparação: a clonagem ainda não está ativa. As amostras ficam só neste navegador.
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-950/80 border border-indigo-700/50 text-indigo-300 text-xs font-semibold">
           <ShieldCheck className="w-4 h-4 text-indigo-400" />
-          <span>Perfil Vocal Privado & Criptografado</span>
+          <span>Em breve · ainda não ativo</span>
         </div>
       </div>
 
