@@ -33,6 +33,86 @@ async function startServer() {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
+  // Real audio generation via Google Lyria (full song with vocals)
+  app.post("/api/music/generate-audio", async (req, res) => {
+    try {
+      const { prompt, lyrics, mode, genreHint, tempoHint, keyHint, moodHint, voiceHint, instrumental } = req.body || {};
+      if (!prompt && !lyrics) {
+        return res.status(400).json({ error: "Descreva a música ou envie a letra." });
+      }
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          error: "GEMINI_API_KEY não configurada no servidor. O Lyria exige uma chave Gemini de projeto pago (sem nível gratuito).",
+          code: "GEMINI_KEY_MISSING",
+        });
+      }
+      const isClip = mode === "clip";
+      const model = isClip ? "lyria-3-clip-preview" : "lyria-3.5";
+      const parts = [
+        isClip
+          ? "Create a 30-second song clip."
+          : "Create a full-length song, about two to three minutes, with intro, verses, chorus, bridge and outro.",
+        genreHint ? `Genre/style: ${genreHint}.` : "",
+        tempoHint ? `Tempo: ${tempoHint} BPM.` : "",
+        keyHint ? `Key: ${keyHint}.` : "",
+        moodHint ? `Mood: ${moodHint}.` : "",
+        instrumental
+          ? "Instrumental only, no vocals."
+          : `Sing in Brazilian Portuguese${voiceHint ? `, vocal character: ${voiceHint}` : ""}. Clear diction, studio-quality vocal production.`,
+        prompt ? `Direction: ${prompt}` : "",
+        lyrics ? `Lyrics (sing exactly these words, keep the section tags):\n${lyrics}` : "Write original lyrics in Brazilian Portuguese with strong rhyme and meter.",
+        "Original composition only. Do not imitate any existing artist, melody or copyrighted lyrics.",
+      ].filter(Boolean);
+      const interaction: any = await (ai as any).interactions.create({
+        model,
+        input: parts.join("\n"),
+      });
+      let audioData: string | undefined;
+      let mimeType = "audio/mpeg";
+      const textParts: string[] = [];
+      for (const step of interaction?.steps || []) {
+        for (const block of step?.content || []) {
+          if (block?.type === "audio" && block?.data) {
+            audioData = block.data;
+            mimeType = block.mime_type || block.mimeType || mimeType;
+          } else if (block?.type === "text" && block?.text) {
+            textParts.push(block.text);
+          }
+        }
+      }
+      if (!audioData && interaction?.output_audio?.data) {
+        audioData = interaction.output_audio.data;
+        mimeType = interaction.output_audio.mime_type || mimeType;
+      }
+      if (!audioData) {
+        return res.status(502).json({
+          error: "O Lyria não retornou áudio. O prompt pode ter sido bloqueado pelos filtros de segurança (artista específico ou letra protegida).",
+          code: "LYRIA_NO_AUDIO",
+          lyrics: textParts.join("\n") || interaction?.output_text || "",
+        });
+      }
+      return res.json({
+        model,
+        mode: isClip ? "clip" : "full",
+        mimeType,
+        audioBase64: audioData,
+        lyrics: textParts.join("\n") || interaction?.output_text || "",
+        estimatedCostUsd: isClip ? 0.04 : 0.08,
+      });
+    } catch (err: any) {
+      console.error("Error in /api/music/generate-audio:", err?.message || err);
+      const msg = String(err?.message || "");
+      const billing = /billing|paid|quota|permission|403/i.test(msg);
+      return res.status(billing ? 402 : 500).json({
+        error: billing
+          ? "A chave Gemini precisa pertencer a um projeto pago para usar o Lyria (US$ 0,08 por música completa, US$ 0,04 por clipe de 30s)."
+          : "Falha ao gerar áudio real com o Lyria. Tente novamente.",
+        code: billing ? "LYRIA_BILLING_REQUIRED" : "LYRIA_ERROR",
+      });
+    }
+  });
+
   // Compose & Arrange original song from text prompt
   app.post("/api/music/compose", async (req, res) => {
     try {

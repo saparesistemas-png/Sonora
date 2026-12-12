@@ -1,0 +1,125 @@
+import React, { useRef, useState } from "react";
+import { AudioLines, Download, Loader2, Sparkles } from "lucide-react";
+
+type Mode = "clip" | "full";
+
+export const RealAudioStudio: React.FC = () => {
+  const [prompt, setPrompt] = useState("");
+  const [lyrics, setLyrics] = useState("");
+  const [mode, setMode] = useState<Mode>("full");
+  const [instrumental, setInstrumental] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
+  const [resultLyrics, setResultLyrics] = useState("");
+  const [meta, setMeta] = useState("");
+  const urlRef = useRef("");
+
+  const generate = async () => {
+    if (busy || (!prompt.trim() && !lyrics.trim())) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/music/generate-audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.audioBase64) {
+        throw new Error(data?.error || "Não foi possível gerar o áudio real.");
+      }
+      const bytes = Uint8Array.from(atob(data.audioBase64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: data.mimeType || "audio/mpeg" });
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      const url = URL.createObjectURL(blob);
+      urlRef.current = url;
+      setAudioUrl(url);
+      setResultLyrics(data.lyrics || "");
+      setMeta(`${data.model} · custo estimado US$ ${Number(data.estimatedCostUsd || 0).toFixed(2)}`);
+    } catch (err: any) {
+      setError(err?.message || "Falha ao gerar áudio real.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-emerald-400/30 bg-emerald-400/5 p-5 space-y-4">
+      <header className="flex items-start gap-3">
+        <AudioLines className="mt-1 text-emerald-300" size={22} />
+        <div>
+          <h3 className="font-bold text-lg">Motor de áudio real · Lyria 3.5</h3>
+          <p className="text-sm opacity-80">
+            Música completa cantada de verdade, gerada pelo modelo Lyria do Google — não é a prévia sintetizada do estúdio.
+            Clipe de 30s para testar a ideia (US$ 0,04) ou música inteira (US$ 0,08).
+          </p>
+        </div>
+      </header>
+
+      <label className="block text-sm font-semibold">
+        Direção da música
+        <textarea
+          className="mt-1 w-full rounded-xl bg-black/30 border border-white/10 p-3 min-h-20"
+          placeholder="Ex.: sertanejo universitário animado, violão e sanfona, refrão grudento sobre recomeçar depois da queda, voz masculina forte"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+      </label>
+
+      <label className="block text-sm font-semibold">
+        Letra (opcional — se deixar vazio, a IA escreve em português)
+        <textarea
+          className="mt-1 w-full rounded-xl bg-black/30 border border-white/10 p-3 min-h-28 font-mono text-sm"
+          placeholder={"[Verso]\n...\n[Refrão]\n..."}
+          value={lyrics}
+          onChange={(e) => setLyrics(e.target.value)}
+        />
+      </label>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-full border border-white/15 overflow-hidden">
+          <button type="button" onClick={() => setMode("clip")} className={`px-4 py-2 text-sm ${mode === "clip" ? "bg-emerald-400 text-black font-bold" : ""}`}>
+            Clipe 30s · US$ 0,04
+          </button>
+          <button type="button" onClick={() => setMode("full")} className={`px-4 py-2 text-sm ${mode === "full" ? "bg-emerald-400 text-black font-bold" : ""}`}>
+            Música completa · US$ 0,08
+          </button>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={instrumental} onChange={(e) => setInstrumental(e.target.checked)} />
+          Só instrumental
+        </label>
+        <button
+          type="button"
+          onClick={generate}
+          disabled={busy || (!prompt.trim() && !lyrics.trim())}
+          className="ml-auto flex items-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 font-bold text-black disabled:opacity-40"
+        >
+          {busy ? <Loader2 className="animate-spin" size={18} /> : <Sparkles size={18} />}
+          {busy ? "Gerando áudio real…" : "Gerar áudio real"}
+        </button>
+      </div>
+
+      {error && <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm">{error}</p>}
+
+      {audioUrl && (
+        <div className="space-y-3 rounded-xl border border-white/10 bg-black/30 p-4">
+          <audio controls src={audioUrl} className="w-full" />
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="opacity-70">{meta}</span>
+            <a href={audioUrl} download="sonora-musica.mp3" className="ml-auto flex items-center gap-2 font-semibold text-emerald-300">
+              <Download size={16} /> Baixar MP3
+            </a>
+          </div>
+          {resultLyrics && (
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold">Letra gerada</summary>
+              <pre className="mt-2 whitespace-pre-wrap text-sm opacity-90">{resultLyrics}</pre>
+            </details>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};

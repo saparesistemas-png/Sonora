@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { StudioHeader } from "./components/StudioHeader";
 import { PromptComposer } from "./components/PromptComposer";
+import { RealAudioStudio } from "./components/RealAudioStudio";
 import { DAWArrangerTimeline } from "./components/DAWArrangerTimeline";
 import { DAWMixer } from "./components/DAWMixer";
 import { VoiceCloningStudio } from "./components/VoiceCloningStudio";
@@ -971,6 +972,8 @@ export default function App() {
 
             {/* 1. MÓDULO DE COMPOSIÇÃO INTELIGENTE POR IA */}
             {activeTab === "composer" && (
+              <div className="space-y-6">
+              <RealAudioStudio />
               <PromptComposer
                 onCompose={handleCompose}
                 voiceProfiles={voiceProfiles}
@@ -984,6 +987,7 @@ export default function App() {
                   audioEngine.setSongInstruments(inst);
                 }}
               />
+              </div>
             )}
 
             {/* 2. MÓDULO DE CLONAGEM VOCAL */}
