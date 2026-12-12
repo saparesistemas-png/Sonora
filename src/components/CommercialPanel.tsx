@@ -9,6 +9,12 @@ const PLANS = [
     highlight: false,
   },
   {
+    name: "Música avulsa",
+    price: "R$ 1,99 via Pix",
+    items: ["1 música completa, sem assinatura", "Download liberado", "Uso comercial com declaração de IA", "Ideal para testar antes do plano mensal"],
+    highlight: false,
+  },
+  {
     name: "Criador",
     price: "R$ 19,90/mês via Pix",
     items: ["30 músicas completas por mês", "Sem limite diário e com prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
@@ -43,7 +49,7 @@ export const CommercialPanel: React.FC = () => {
         Sem assinatura estrangeira, sem custo por música no plano grátis — e com a sua voz, se quiser.
       </p>
     </header>
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {PLANS.map((plan) => (
         <article
           key={plan.name}
