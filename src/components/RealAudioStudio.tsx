@@ -155,8 +155,14 @@ export const RealAudioStudio: React.FC = () => {
             >
               Publicar no TikTok
             </a>
+            <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/20 px-4 py-2 font-bold">Instagram</a>
+            <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://sonora.heniza.com")}`} target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/20 px-4 py-2 font-bold">Facebook</a>
+            <a href={`https://twitter.com/intent/tweet?text=${encodeURIComponent("Criei uma música no Sonora AI Studio 🎵")}&url=${encodeURIComponent("https://sonora.heniza.com")}`} target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/20 px-4 py-2 font-bold">X</a>
+            <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent("https://sonora.heniza.com")}`} target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/20 px-4 py-2 font-bold">LinkedIn</a>
+            <a href={`https://wa.me/?text=${encodeURIComponent("Criei uma música no Sonora AI Studio 🎵 https://sonora.heniza.com")}`} target="_blank" rel="noopener noreferrer" className="rounded-full bg-emerald-500 px-4 py-2 font-bold text-black">WhatsApp</a>
+
           </div>
-          <p className="text-xs opacity-70">Para o TikTok: baixe o áudio, toque em Publicar no TikTok e envie o arquivo — ou grave um vídeo usando a música baixada como som.</p>
+          <p className="text-xs opacity-70">Para TikTok e Instagram: baixe o áudio e envie o arquivo no app. Facebook, X, LinkedIn e WhatsApp abrem já com o link do Sonora para compartilhar.</p>
           {resultLyrics && (
             <details>
               <summary className="cursor-pointer text-sm font-semibold">Letra gerada</summary>
