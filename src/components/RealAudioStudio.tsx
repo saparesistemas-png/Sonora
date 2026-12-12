@@ -20,7 +20,7 @@ export const RealAudioStudio: React.FC = () => {
   const [usedToday, setUsedToday] = useState(() => {
     try {
       const raw = JSON.parse(localStorage.getItem("sonora_usage") || "{}");
-      return raw.day === new Date().toISOString().slice(0, 10) ? Number(raw.count) || 0 : 0;
+      return raw.day === new Date().toISOString().slice(0, 7) ? Number(raw.count) || 0 : 0;
     } catch { return 0; }
   });
   const urlRef = useRef("");
@@ -49,7 +49,7 @@ export const RealAudioStudio: React.FC = () => {
       setMeta(`${data.model} · custo estimado US$ ${Number(data.estimatedCostUsd || 0).toFixed(2)}`);
       const next = usedToday + 1;
       setUsedToday(next);
-      try { localStorage.setItem("sonora_usage", JSON.stringify({ day: new Date().toISOString().slice(0, 10), count: next })); } catch {}
+      try { localStorage.setItem("sonora_usage", JSON.stringify({ day: new Date().toISOString().slice(0, 7), count: next })); } catch {}
     } catch (err: any) {
       setError(err?.message || "Falha ao gerar áudio real.");
     } finally {
@@ -127,7 +127,7 @@ export const RealAudioStudio: React.FC = () => {
         <span>Declaro que a letra/melodia são originais ou tenho direitos sobre elas, que só clonarei vozes com consentimento do dono e que declararei o uso de IA ao publicar.</span>
       </label>
       <details>
-        <summary className="cursor-pointer text-sm font-semibold">Usar meu token gratuito do Hugging Face (opcional, sem limite diário)</summary>
+        <summary className="cursor-pointer text-sm font-semibold">Usar meu token gratuito do Hugging Face (opcional, sem limite mensal)</summary>
         <input
           type="password"
           className="mt-2 w-full rounded-xl bg-black/30 border border-white/10 p-3 text-sm"
@@ -136,7 +136,7 @@ export const RealAudioStudio: React.FC = () => {
           onChange={(e) => { setHfToken(e.target.value); try { localStorage.setItem("sonora_hf_token", e.target.value); } catch {} }}
         />
       </details>
-      <p className="text-xs opacity-70">Plano grátis: 3 gerações por dia · você usou {usedToday} hoje neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
+      <p className="text-xs opacity-70">Plano grátis: 15 gerações por mês · você usou {usedToday} neste mês neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
       {error && <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 text-sm">{error}</p>}
 
       {audioUrl && (
