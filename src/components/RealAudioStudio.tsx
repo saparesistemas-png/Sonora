@@ -50,6 +50,38 @@ async function normalizePeak(blob: Blob): Promise<Blob> {
 }
 
 
+// Cache local de gerações (IndexedDB): mesma direção+letra+seed+duração
+// reutiliza o áudio já gerado neste navegador, sem gastar fila/GPU de novo.
+// Só é consultado quando a seed é explícita; seed aleatória é tomada nova.
+async function generationCacheKey(material: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(material));
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function cacheDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("sonora-generation-cache", 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore("songs"); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function cacheGet(key: string): Promise<any | null> {
+  try {
+    const db = await cacheDb();
+    return await new Promise((resolve) => {
+      const req = db.transaction("songs").objectStore("songs").get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch { return null; }
+}
+async function cacheSet(key: string, value: any): Promise<void> {
+  try {
+    const db = await cacheDb();
+    db.transaction("songs", "readwrite").objectStore("songs").put(value, key);
+  } catch {}
+}
+
 const BR_PRESETS = [
   { name: "Sertanejo universitário", prompt: "sertanejo universitário brasileiro, violão de aço, sanfona, baixo marcado, refrão grudento para cantar junto, voz masculina forte e afinada, português brasileiro claro" },
   { name: "Forró / piseiro", prompt: "forró piseiro brasileiro dançante, sanfona, zabumba, triângulo e baixo eletrônico, andamento animado, voz nordestina expressiva, português brasileiro claro" },
@@ -81,6 +113,7 @@ export const RealAudioStudio: React.FC = () => {
   const [duration, setDuration] = useState(90);
   const [seed, setSeed] = useState("");
   const [elapsed, setElapsed] = useState(0);
+  const [jobStage, setJobStage] = useState("");
   const [downloadName, setDownloadName] = useState("sonora-musica.wav");
   const [takes, setTakes] = useState(1);
   const [results, setResults] = useState<Take[]>([]);
@@ -92,7 +125,7 @@ export const RealAudioStudio: React.FC = () => {
     const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedRef.current) / 1000)), 1000);
     return () => clearInterval(t);
   }, [busy]);
-  const stage = elapsed < 15 ? "Enviando o pedido ao motor de geração…" : elapsed < 90 ? "Na fila / gerando a música — a fila gratuita pode demorar alguns minutos." : "Ainda gerando. Se passar de ~5 minutos, cancele e tente de novo; fila gratuita cheia é a causa mais comum.";
+  const stage = jobStage || (elapsed < 15 ? "Enviando o pedido ao motor de geração…" : elapsed < 90 ? "Na fila / gerando a música — a fila gratuita pode demorar alguns minutos." : "Ainda gerando. Se passar de ~5 minutos, tente de novo; fila gratuita cheia é a causa mais comum.");
   const [consent, setConsent] = useState(false);
   const [hfToken, setHfToken] = useState(() => { try { return localStorage.getItem("sonora_hf_token") || ""; } catch { return ""; } });
   const [accessCode, setAccessCode] = useState(() => { try { return localStorage.getItem("sonora_access_code") || ""; } catch { return ""; } });
@@ -115,31 +148,81 @@ export const RealAudioStudio: React.FC = () => {
   const generateOne = async (take: number): Promise<boolean> => {
     setBusy(true);
     setError("");
+    setJobStage("");
     setElapsed(0);
     startedRef.current = Date.now();
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 290000);
-      let response: Response;
-      try {
-        response = await fetch(engine === "ace" ? "/api/music/generate-ace" : "/api/music/generate-audio", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({ prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : duration, seed: seed.trim() ? Number(seed.trim()) + take : undefined, hfToken: hfToken.trim() || undefined, accessCode: accessCode.trim() || undefined }),
-        });
-      } catch (e: any) {
-        throw new Error(e?.name === "AbortError" ? "A geração passou de ~5 minutos e foi interrompida (fila gratuita cheia é a causa mais comum). Tente novamente — durações menores, como 60s, costumam voltar mais rápido." : (e?.message || "Falha de rede ao gerar."));
-      } finally { clearTimeout(timeout); }
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.audioBase64) {
-        throw new Error(data?.error || "Não foi possível gerar o áudio real.");
+      const requestBody = { prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : duration, seed: seed.trim() ? Number(seed.trim()) + take : undefined, hfToken: hfToken.trim() || undefined, accessCode: accessCode.trim() || undefined };
+      let data: any = null;
+      // Cache local: seed explícita + mesmos parâmetros = mesma música.
+      const cacheMaterial = engine === "ace" && requestBody.seed !== undefined
+        ? JSON.stringify([requestBody.prompt, requestBody.lyrics, instrumental, requestBody.durationSeconds, requestBody.seed]) : "";
+      const cacheKey = cacheMaterial ? await generationCacheKey(cacheMaterial) : "";
+      if (cacheKey) {
+        const cached = await cacheGet(cacheKey);
+        if (cached?.audioBase64) { data = cached; setJobStage("Música recuperada do cache deste navegador (mesma seed e parâmetros)."); }
       }
+      if (!data && engine === "ace") {
+        // Fila com estados: cria o job e acompanha com polling + backoff.
+        // No fallback gratuito o servidor responde já concluído; no motor
+        // próprio (Modal/RunPod) responde "queued" e o estado é real.
+        setJobStage("Enviando o pedido ao motor de geração…");
+        const submitRes = await fetch("/api/music/jobs", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(requestBody),
+        }).catch(() => null);
+        const submitted = await submitRes?.json().catch(() => null);
+        if (!submitRes?.ok || !submitted) throw new Error(submitted?.error || "Não foi possível gerar o áudio real.");
+        if (submitted.status === "done") {
+          data = submitted.result;
+        } else if (submitted.jobToken) {
+          try { localStorage.setItem("sonora_pending_job", submitted.jobToken); } catch {}
+          const deadline = Date.now() + 290000;
+          let waitMs = 3000;
+          while (Date.now() < deadline) {
+            setJobStage(submitted.status === "queued" ? "Na fila do motor de geração…" : "Gerando a música no motor próprio…");
+            await new Promise((r) => setTimeout(r, waitMs));
+            waitMs = Math.min(10000, Math.floor(waitMs * 1.4));
+            const pollRes = await fetch(`/api/music/jobs?token=${encodeURIComponent(submitted.jobToken)}`).catch(() => null);
+            const state = await pollRes?.json().catch(() => null);
+            if (!state) continue;
+            submitted.status = state.status;
+            if (typeof state.progress === "number") setJobStage(`Gerando a música… ${Math.round(state.progress * 100)}%`);
+            if (state.status === "done") { data = state.result; break; }
+            if (state.status === "error") throw new Error(state.error || "A geração falhou. Tente novamente.");
+          }
+          try { localStorage.removeItem("sonora_pending_job"); } catch {}
+          if (!data) throw new Error("A geração passou de ~5 minutos e foi interrompida. Tente novamente — durações menores, como 60s, costumam voltar mais rápido.");
+        } else {
+          throw new Error(submitted.error || "Não foi possível gerar o áudio real.");
+        }
+        if (cacheKey && data?.audioBase64) await cacheSet(cacheKey, data);
+      }
+      if (!data) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 290000);
+        let response: Response;
+        try {
+          response = await fetch("/api/music/generate-audio", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify(requestBody),
+          });
+        } catch (e: any) {
+          throw new Error(e?.name === "AbortError" ? "A geração passou de ~5 minutos e foi interrompida. Tente novamente." : (e?.message || "Falha de rede ao gerar."));
+        } finally { clearTimeout(timeout); }
+        data = await response.json().catch(() => null);
+        if (!response.ok || !data?.audioBase64) {
+          throw new Error(data?.error || "Não foi possível gerar o áudio real.");
+        }
+      }
+      if (!data?.audioBase64) throw new Error("Não foi possível gerar o áudio real.");
       const bytes = Uint8Array.from(atob(data.audioBase64), (c) => c.charCodeAt(0));
       const mime = detectAudioMime(bytes, data.mimeType);
       const blob = await normalizePeak(new Blob([bytes], { type: mime }));
       setDownloadName(`sonora-musica.${extensionFor(blob.type || mime)}`);
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      // Não revogar o URL anterior: a lista de tomadas continua usando ele.
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       setAudioUrl(url);
@@ -155,9 +238,11 @@ export const RealAudioStudio: React.FC = () => {
         });
         window.dispatchEvent(new Event("sonora-song-saved"));
       } catch {}
-      const next = usedToday + 1;
-      setUsedToday(next);
-      try { localStorage.setItem("sonora_usage", JSON.stringify({ day: new Date().toISOString().slice(0, 7), count: next })); } catch {}
+      setUsedToday((prev) => {
+        const next = prev + 1;
+        try { localStorage.setItem("sonora_usage", JSON.stringify({ day: new Date().toISOString().slice(0, 7), count: next })); } catch {}
+        return next;
+      });
       setResults((prev) => [{ url, name: `sonora-musica.${extensionFor(blob.type || mime)}`, seed: data.seed, seconds: Math.floor((Date.now() - startedRef.current) / 1000), model: data.model }, ...prev].slice(0, 8));
       const item: HistoryItem = { at: new Date().toISOString(), prompt: prompt.trim(), seed: data.seed, duration: mode === "clip" ? 30 : duration, seconds: Math.floor((Date.now() - startedRef.current) / 1000), model: data.model };
       setHistory((prev) => { const next = [item, ...prev].slice(0, 30); try { localStorage.setItem("sonora_history", JSON.stringify(next)); } catch {} return next; });

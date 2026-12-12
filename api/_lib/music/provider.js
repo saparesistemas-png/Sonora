@@ -1,0 +1,161 @@
+// Camada de provedor de geração musical do Sonora.
+//
+// Objetivo: desacoplar o app de qualquer motor específico. Hoje o padrão é o
+// Space gratuito do Hugging Face (fallback, síncrono). Quando a conta GPU
+// própria for aprovada/criada, basta configurar as variáveis de ambiente do
+// provedor escolhido (Modal recomendado; RunPod como contingência) e trocar
+// SONORA_PROVIDER — sem reescrever cliente nem endpoints.
+//
+// Contrato de um provedor:
+//   submit(input, ctx) -> { providerJobId, status, result? }
+//   poll(providerJobId, ctx) -> { status, progress?, result?, error? }
+// status: "queued" | "generating" | "done" | "error"
+// result: { model, engine, mimeType, seed, durationSeconds, audioBase64?,
+//           audioUrl?, lyrics, estimatedCostUsd, metadata? }
+//
+// input normalizado:
+//   { prompt, lyrics, instrumental, durationSeconds, seed, genreHint,
+//     tempoHint, keyHint, language }
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { aceSpaceProvider } from "./providers/ace-space.js";
+import { modalProvider } from "./providers/modal.js";
+import { runpodProvider } from "./providers/runpod.js";
+
+const PROVIDERS = {
+  "hf-space": aceSpaceProvider,
+  modal: modalProvider,
+  runpod: runpodProvider,
+};
+
+export class ProviderError extends Error {
+  constructor(message, { code = "PROVIDER_ERROR", status = 502, retryable = true } = {}) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.retryable = retryable;
+  }
+}
+
+export function providerName() {
+  const name = String(process.env.SONORA_PROVIDER || "hf-space").trim().toLowerCase();
+  return PROVIDERS[name] ? name : "hf-space";
+}
+
+export function getProvider(name = providerName()) {
+  return PROVIDERS[name] || aceSpaceProvider;
+}
+
+// Um provedor só é usado se estiver configurado; sem as variáveis dele,
+// caímos para o Space gratuito em vez de quebrar a geração.
+export function activeProvider() {
+  const name = providerName();
+  const provider = getProvider(name);
+  if (name !== "hf-space" && typeof provider.isConfigured === "function" && !provider.isConfigured()) {
+    return { name: "hf-space", provider: aceSpaceProvider, fellBack: true };
+  }
+  return { name, provider, fellBack: false };
+}
+
+export function normalizeInput(body = {}) {
+  const seedProvided = body.seed !== undefined && body.seed !== null && body.seed !== "" && Number.isFinite(Number(body.seed));
+  return {
+    prompt: String(body.prompt || "").trim(),
+    lyrics: String(body.lyrics || ""),
+    instrumental: Boolean(body.instrumental),
+    durationSeconds: Math.min(180, Math.max(10, Number(body.durationSeconds) || 90)),
+    seed: seedProvided ? Math.trunc(Number(body.seed)) : Math.floor(Math.random() * 2_147_483_647),
+    seedProvided,
+    genreHint: body.genreHint ? String(body.genreHint) : "",
+    tempoHint: Number(body.tempoHint) || 0,
+    keyHint: body.keyHint ? String(body.keyHint) : "",
+    language: body.language ? String(body.language) : "pt",
+  };
+}
+
+// Chave de cache: mesma direção + letra + seed + duração = mesma música.
+// Só faz sentido reutilizar quando a seed foi explícita; com seed sorteada,
+// cada pedido é uma tomada nova de propósito.
+export function cacheKey(input) {
+  const material = JSON.stringify([
+    input.prompt, input.lyrics, input.instrumental, input.durationSeconds,
+    input.seed, input.genreHint, input.tempoHint, input.keyHint, input.language,
+  ]);
+  return createHash("sha256").update(material).digest("hex");
+}
+
+// Cache em memória da instância serverless: acelera repetições dentro da
+// mesma instância, mas não é compartilhado nem durável (limitação assumida
+// até existir armazenamento próprio; o cache durável hoje é o do cliente,
+// em IndexedDB). Guarda só resultados concluídos, com teto de entradas.
+const resultCache = new Map();
+const CACHE_MAX = 20;
+export function cacheGet(key) {
+  return resultCache.get(key) || null;
+}
+export function cacheSet(key, result) {
+  if (!key || !result?.audioBase64) return;
+  if (resultCache.size >= CACHE_MAX) resultCache.delete(resultCache.keys().next().value);
+  resultCache.set(key, result);
+}
+
+// Token de job sem estado: codifica provedor + id do job no provedor +
+// metadados, assinado com HMAC quando SONORA_JOB_SECRET está configurado.
+// Assim o polling não precisa de banco e o cliente não forja ids de job.
+// NUNCA inclua tokens do usuário (hfToken/código de acesso) neste token.
+function jobSecret() {
+  return process.env.SONORA_JOB_SECRET || "";
+}
+export function signJobToken(payload) {
+  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 24 * 60 * 60 * 1000 })).toString("base64url");
+  const secret = jobSecret();
+  if (!secret) return body;
+  const sig = createHmac("sha256", secret).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+export function readJobToken(token) {
+  const [body, sig] = String(token || "").split(".");
+  if (!body) return null;
+  const secret = jobSecret();
+  if (secret) {
+    if (!sig) return null;
+    const expected = createHmac("sha256", secret).update(body).digest("base64url");
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  }
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (!payload.exp || payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+// Retry com backoff exponencial + jitter, só para falhas transitórias de
+// submit (429/502/503/timeout de rede). Não usar depois que o provedor
+// aceitou o job: repetir aí duplicaria custo e geraria duas músicas.
+export async function withRetry(fn, { attempts = 3, baseMs = 2000 } = {}) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await fn(attempt);
+    } catch (err) {
+      lastError = err;
+      const retryable = err?.retryable !== false && [429, 502, 503, 504].includes(err?.status ?? 502);
+      if (!retryable || attempt === attempts - 1) throw err;
+      const wait = baseMs * 2 ** attempt + Math.floor(Math.random() * 500);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+  throw lastError;
+}
+
+export function sniffMime(buf, fallback) {
+  const head = buf.subarray(0, 4).toString("latin1");
+  if (head === "RIFF") return "audio/wav";
+  if (head.startsWith("ID3") || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)) return "audio/mpeg";
+  if (head === "OggS") return "audio/ogg";
+  if (head === "fLaC") return "audio/flac";
+  return fallback && String(fallback).startsWith("audio/") ? fallback : "audio/wav";
+}
