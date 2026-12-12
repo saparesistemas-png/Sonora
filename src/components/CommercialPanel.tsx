@@ -11,7 +11,7 @@ const PLANS = [
   {
     name: "Criador",
     price: "R$ 19,90/mês via Pix",
-    items: ["100 músicas completas por mês", "Sem limite diário e com prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
+    items: ["30 músicas completas por mês", "Sem limite diário e com prioridade na fila", "Clonagem da própria voz", "Capas e metadados para distribuição"],
     highlight: true,
   },
   {
