@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { BadgeCheck, Check, Copy, Mic2, Music4, Sparkles } from "lucide-react";
+import { InstallAppButton } from "./InstallAppButton";
 
 const PLANS = [
   {
@@ -49,6 +50,11 @@ export const CommercialPanel: React.FC = () => {
         Sem assinatura estrangeira, sem custo por música no plano grátis — e com a sua voz, se quiser.
       </p>
     </header>
+    <div className="rounded-2xl border border-white/10 bg-black/30 p-5 space-y-2">
+      <h3 className="font-bold text-white">App Sonora no seu celular</h3>
+      <p className="text-sm text-slate-300">Instale direto pelo site, sem loja e sem custo. Vira ícone na tela inicial e abre em tela cheia.</p>
+      <InstallAppButton />
+    </div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {PLANS.map((plan) => (
         <article
