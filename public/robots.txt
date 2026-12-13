@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sonora.heniza.com/sitemap.xml

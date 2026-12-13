@@ -155,11 +155,9 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
   const handleDistributeAll = async () => {
     setIsDistributingAll(true);
     const steps = [
-      "Validando conformidade de masterização (-14.0 LUFS True Peak)...",
-      `Registrando metadados de catálogo e ISRC (${song.distribution?.isrc || 'BR-SNR-26-001'})...`,
-      "Conectando aos endpoints oficiais de distribuição e Content ID...",
-      "Fazendo upload das faixas sem perdas e capa de alta resolução (3000x3000px)...",
-      "Publicando simultaneamente no Spotify, Apple Music, Deezer e redes sociais!"
+      "Conferindo título, artista e metadados da faixa...",
+      "Preparando capa e textos de lançamento...",
+      "Montando o checklist de publicação..."
     ];
 
     for (let i = 0; i < steps.length; i++) {
@@ -167,13 +165,7 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
       await new Promise(r => setTimeout(r, 900));
     }
 
-    setPlatforms(prev => prev.map(p => ({
-      ...p,
-      status: "live",
-      releaseUrl: `https://${p.id}.com/track/sonora_${Date.now()}`
-    })));
-
-    setDistributionStep("Lançamento concluído com sucesso em todas as plataformas!");
+    setDistributionStep("Pacote pronto! Baixe o áudio e a capa e envie pela sua distribuidora (ex.: DistroKid), declarando o uso de IA. O Sonora ainda não publica direto nas plataformas.");
     setIsDistributingAll(false);
   };
 
@@ -209,10 +201,10 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <Share2 className="w-5 h-5 text-rose-400" />
-            Distribuição Automática (Streaming & Redes Sociais)
+            Preparar Lançamento (Streaming & Redes Sociais)
           </h2>
           <p className="text-xs text-slate-400">
-            Sobe automaticamente para o Spotify, Apple Music, Deezer, TikTok, Instagram e YouTube com metadados e capa oficial.
+            Organiza capa, metadados e textos para você enviar à sua distribuidora e às redes sociais. A publicação nas plataformas é feita por você, na distribuidora.
           </p>
         </div>
 
@@ -230,12 +222,12 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
           {isDistributingAll ? (
             <>
               <RefreshCw className="w-4 h-4 animate-spin text-rose-300" />
-              <span>Publicando Automaticamente...</span>
+              <span>Preparando pacote...</span>
             </>
           ) : (
             <>
               <Send className="w-4 h-4" />
-              <span>Subir para Todas as Plataformas</span>
+              <span>Preparar Pacote de Lançamento</span>
             </>
           )}
         </button>
@@ -446,7 +438,7 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
           {/* DSPs Status List */}
           <div className="bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 flex flex-col gap-2.5 shadow-lg">
             <span className="text-xs font-bold text-white uppercase tracking-wider">
-              Status de Distribuição por Plataforma:
+              Plataformas de destino (via distribuidora):
             </span>
 
             <div className="flex flex-col gap-2">
@@ -471,11 +463,11 @@ export const DistributionHub: React.FC<DistributionHubProps> = ({
                     {plat.status === "live" ? (
                       <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-lg border border-emerald-700/50">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        No Ar / Sincronizado
+                        Publicado
                       </span>
                     ) : (
                       <span className="text-[11px] font-medium text-slate-400 bg-slate-800 px-2.5 py-1 rounded-lg">
-                        Pronto para Upload
+                        Enviar via distribuidora
                       </span>
                     )}
                   </div>
