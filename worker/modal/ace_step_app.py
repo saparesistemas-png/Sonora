@@ -99,7 +99,14 @@ class AceStepWorker:
                 duration=float(payload.get("durationSeconds") or 90),
                 # Turbo destilado: 8 passos é o regime de treino.
                 inference_steps=8,
-                guidance_scale=3.0,
+                # Turbo não usa CFG; guidance alto degrada a voz.
+                guidance_scale=0.0,
+                shift=3.0,
+                instrumental=bool(payload.get("instrumental")),
+                # Sem isto o planejador reescreve o caption e pode
+                # transformar o pedido cantado em instrumental.
+                use_cot_caption=False,
+                use_cot_language=False,
                 seed=int(payload.get("seed") or 0),
                 bpm=int(payload.get("tempoHint") or 0) or None,
                 keyscale=payload.get("keyHint") or None,

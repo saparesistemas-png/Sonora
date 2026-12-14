@@ -738,7 +738,7 @@ export default function App() {
                     <ChevronRight className="w-5 h-5 text-indigo-400 group-hover:translate-x-1 transition-transform" />
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    Escreva o tema ou deixe a IA gerar letra autoral, harmonia com acordes reais e arranjo de 6 pistas.
+                    Descreva o estilo e gere a música cantada de verdade, com voz em português.
                   </p>
                   <div className="pt-2 text-xs font-mono text-indigo-400/90">
                     Sertanejo, Bossa, Trap, Funk, Forró, Samba & MPB
@@ -773,7 +773,7 @@ export default function App() {
                   <div>
                     <div className="flex items-center justify-center sm:justify-start gap-2">
                       <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-400">
-                        MÚSICA ATUAL NO PLAYER
+                        PRÉVIA SINTETIZADA NO PLAYER (SEM CANTO)
                       </span>
                       <button
                         type="button"

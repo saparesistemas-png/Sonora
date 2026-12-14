@@ -92,7 +92,7 @@ const BR_PRESETS = [
   { name: "Trap BR", prompt: "trap brasileiro, 808 grave, hi-hats rápidos, piano melancólico, flow melódico autotune leve, português brasileiro claro" },
   { name: "Rock nacional", prompt: "rock nacional brasileiro, guitarras com drive, bateria seca, baixo pulsante, refrão de arena, voz rasgada, português brasileiro claro" },
 ];
-const STRUCTURE_TAGS = ["[Intro]", "[Verso]", "[Pré-refrão]", "[Refrão]", "[Ponte]", "[Refrão final]", "[Outro]"];
+const STRUCTURE_TAGS = ["[verse]", "[pre-chorus]", "[chorus]", "[bridge]", "[outro]"];
 type Take = { url: string; name: string; seed?: number; seconds: number; model: string };
 type HistoryItem = { at: string; prompt: string; seed?: number; duration: number; seconds: number; model: string };
 
@@ -284,10 +284,10 @@ export const RealAudioStudio: React.FC = () => {
       </label>
 
       <label className="block text-sm font-semibold">
-        Letra (opcional — se deixar vazio, a IA escreve em português)
+        Letra (opcional — se deixar vazio, o Sonora monta uma letra em português e a voz canta ela)
         <textarea
           className="mt-1 w-full rounded-xl bg-black/30 border border-white/10 p-3 min-h-28 font-mono text-sm"
-          placeholder={"[Verso]\n...\n[Refrão]\n..."}
+          placeholder={"[verse]\n...\n[chorus]\n..."}
           value={lyrics}
           onChange={(e) => setLyrics(e.target.value)}
         />

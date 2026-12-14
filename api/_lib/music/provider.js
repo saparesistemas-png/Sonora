@@ -56,13 +56,113 @@ export function activeProvider() {
   return { name, provider, fellBack: false };
 }
 
+// O ACE-Step só canta se receber letra: letra vazia = instrumental, mesmo
+// com "voz" no prompt. E as tags de seção que ele reconhece são em inglês
+// ([verse]/[chorus]); [Verso]/[Refrão] são tratados como texto qualquer e a
+// voz entra tarde ou não entra. Por isso normalizamos aqui, no servidor,
+// para valer em qualquer provedor (Modal, Space ou RunPod).
+const TAG_MAP = [
+  [/\[verso(\s*\d*)?\]/gi, "[verse]"],
+  [/\[pr[ée][-\s]?refr[ãa]o\]/gi, "[pre-chorus]"],
+  [/\[refr[ãa]o(\s+final)?\]/gi, "[chorus]"],
+  [/\[ponte\]/gi, "[bridge]"],
+  [/\[introdu[çc][ãa]o\]/gi, "[intro]"],
+  [/\[final\]/gi, "[outro]"],
+];
+
+function autoLyrics(prompt) {
+  // Letra original simples, linhas curtas e refrão cedo: é o formato que o
+  // ACE-Step canta com clareza em português. O tema do pedido entra no refrão.
+  const theme = String(prompt || "")
+    .replace(/\b(sertanejo|universitário|forró|piseiro|pagode|bossa|mpb|funk|trap|gospel|worship|rock|pop|brasileiro|violão|sanfona|voz|masculina|feminina|forte|animado|animada)\b/gi, " ")
+    .replace(/[,.;:]/g, " ").replace(/\s+/g, " ").trim().slice(0, 42);
+  const hook = theme && theme.length > 8 ? theme.charAt(0).toUpperCase() + theme.slice(1) : "Não fica parado, vai";
+  return [
+    "[verse]",
+    "Não fica parado, vai",
+    "Quem tem fé não volta atrás",
+    "Levanta a cabeça, irmão",
+    "Segue firme o coração",
+    "",
+    "[chorus]",
+    hook,
+    "Deus já abriu o caminho",
+    "Segue firme, confiante",
+    "Nunca vai estar sozinho",
+    "",
+    "[verse]",
+    "A estrada chama teu nome",
+    "O vento empurra você",
+    "Quem nasceu para vencer",
+    "Não tem medo de viver",
+    "",
+    "[chorus]",
+    hook,
+    "Deus já abriu o caminho",
+    "Segue firme, confiante",
+    "Nunca vai estar sozinho",
+  ].join("\n");
+}
+
+function fitLyricsToDuration(lyrics, durationSeconds) {
+  // Letra demais para a duração faz o modelo correr, pular linhas ou gastar
+  // o clipe inteiro na intro. Clipe curto vai direto ao refrão.
+  const lines = lyrics.split("\n");
+  const sung = lines.filter((l) => l.trim() && !/^\[.*\]$/.test(l.trim()));
+  const maxLines = durationSeconds <= 35 ? 8 : durationSeconds <= 65 ? 16 : durationSeconds <= 100 ? 24 : 32;
+  if (sung.length <= maxLines) return lyrics;
+  if (durationSeconds <= 35) {
+    const chorusAt = lines.findIndex((l) => /^\[chorus\]/i.test(l.trim()));
+    if (chorusAt >= 0) {
+      const chorus = lines.slice(chorusAt).filter((l) => l.trim()).slice(0, 5);
+      if (chorus.length > 2) return chorus.join("\n");
+    }
+  }
+  let kept = 0;
+  const out = [];
+  for (const line of lines) {
+    const isTag = /^\[.*\]$/.test(line.trim());
+    if (!isTag && line.trim()) {
+      if (kept >= maxLines) continue;
+      kept++;
+    }
+    if (isTag && kept >= maxLines) continue;
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
+export function normalizeLyrics(rawLyrics, { instrumental, prompt, durationSeconds }) {
+  if (instrumental) return "";
+  let lyrics = String(rawLyrics || "").trim();
+  const sungLines = lyrics.split("\n").filter((l) => l.trim() && !/^\[.*\]$/.test(l.trim()));
+  if (sungLines.length < 2) lyrics = autoLyrics(prompt);
+  for (const [re, tag] of TAG_MAP) lyrics = lyrics.replace(re, tag);
+  if (!/\[(verse|chorus)\]/i.test(lyrics)) {
+    const lines = lyrics.split("\n").map((l) => l.trim()).filter(Boolean);
+    const half = Math.max(2, Math.ceil(lines.length / 2));
+    lyrics = ["[verse]", ...lines.slice(0, half), "", "[chorus]", ...lines.slice(half)].join("\n");
+  }
+  return fitLyricsToDuration(lyrics, durationSeconds);
+}
+
 export function normalizeInput(body = {}) {
   const seedProvided = body.seed !== undefined && body.seed !== null && body.seed !== "" && Number.isFinite(Number(body.seed));
+  const instrumental = Boolean(body.instrumental);
+  const durationSeconds = Math.min(180, Math.max(10, Number(body.durationSeconds) || 90));
+  let prompt = String(body.prompt || "").trim();
+  if (!instrumental && !/\b(vocal|voice|singing|singer|voz|cantando|cantor|cantora)\b/i.test(prompt)) {
+    prompt = [prompt, "strong lead vocal singing in Brazilian Portuguese, clear upfront vocals, catchy chorus, polished production"]
+      .filter(Boolean).join(", ");
+  }
+  if (instrumental && !/\binstrumental\b/i.test(prompt)) {
+    prompt = [prompt, "instrumental, no vocals"].filter(Boolean).join(", ");
+  }
   return {
-    prompt: String(body.prompt || "").trim(),
-    lyrics: String(body.lyrics || ""),
-    instrumental: Boolean(body.instrumental),
-    durationSeconds: Math.min(180, Math.max(10, Number(body.durationSeconds) || 90)),
+    prompt,
+    lyrics: normalizeLyrics(body.lyrics, { instrumental, prompt: body.prompt, durationSeconds }),
+    instrumental,
+    durationSeconds,
     seed: seedProvided ? Math.trunc(Number(body.seed)) : Math.floor(Math.random() * 2_147_483_647),
     seedProvided,
     genreHint: body.genreHint ? String(body.genreHint) : "",
