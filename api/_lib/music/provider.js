@@ -136,9 +136,10 @@ function autoLyrics(prompt, durationSeconds = 90) {
   // Letra original simples, linhas curtas e refrão cedo: é o formato que o
   // ACE-Step canta com clareza em português. O tema do pedido entra no refrão.
   const theme = String(prompt || "")
-    .replace(/\b(sertanejo|universitário|forró|piseiro|pagode|bossa|mpb|funk|trap|gospel|worship|rock|pop|brasileiro|violão|sanfona|voz|masculina|feminina|forte|animado|animada|aço|baixo|marcado|refrão|grudento|cantar|junto|afinada|claro|português|guitarra|bateria|piano|beat|grave|e|com|para|de|do|da|em|no|na|um|uma|muito|bem)\b/gi, " ")
+    .replace(/\b(sertanejo|universitário|forró|piseiro|pagode|bossa|mpb|funk|trap|gospel|worship|rock|pop|brasileiro|violão|sanfona|voz|masculina|feminina|forte|animado|animada|expressiva|expressivo|emocionante|romântico|romântica|aço|baixo|marcado|refrão|grudento|cantar|junto|afinada|claro|português|guitarra|bateria|piano|beat|grave|e|com|para|de|do|da|em|no|na|um|uma|muito|bem)\b/gi, " ")
     .replace(/[,.;:]/g, " ").replace(/\s+/g, " ").trim().slice(0, 42);
-  const hook = theme && theme.length > 8 && theme.split(" ").length <= 6 ? theme.charAt(0).toUpperCase() + theme.slice(1) : "Não fica parado, vai";
+  // Hook de uma palavra só ("Expressiva") canta estranho: exige frase.
+  const hook = theme && theme.length > 8 && theme.split(" ").length >= 2 && theme.split(" ").length <= 6 ? theme.charAt(0).toUpperCase() + theme.slice(1) : "Não fica parado, vai";
   return [
     "[chorus]",
     hook,
