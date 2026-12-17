@@ -81,6 +81,12 @@ const HUMAN_COMMON =
   "organic timing, dynamic build from soft intimate verse to bigger open chorus, breathing space between phrases, " +
   "no quantized loop, no generic synth, no robotic MIDI feel";
 const GENRE_ARRANGEMENTS = [
+  [/blues|soul|jazz|r&b|rnb/i, {
+    bpm: 84,
+    text: "live blues soul band, clean electric guitar with expressive bends and vibrato answering the vocal, " +
+      "Hammond organ swells and warm Rhodes piano chords, groovy melodic electric bass, live drums with shuffle swing, " +
+      "ghost notes and brush-like snare, tasteful horn section stabs in the chorus, soulful vocal with moderate melisma and audible breaths",
+  }],
   [/sertanejo|mod[aã]o|viola caipira/i, {
     bpm: 96,
     text: "live Brazilian sertanejo band, acoustic guitar fingerpicking in the verses and loose strumming in the chorus, " +
@@ -136,7 +142,8 @@ function autoLyrics(prompt, durationSeconds = 90) {
   // Letra original simples, linhas curtas e refrão cedo: é o formato que o
   // ACE-Step canta com clareza em português. O tema do pedido entra no refrão.
   const theme = String(prompt || "")
-    .replace(/\b(sertanejo|universitário|forró|piseiro|pagode|bossa|mpb|funk|trap|gospel|worship|rock|pop|brasileiro|violão|sanfona|voz|masculina|feminina|forte|animado|animada|expressiva|expressivo|emocionante|romântico|romântica|aço|baixo|marcado|refrão|grudento|cantar|junto|afinada|claro|português|guitarra|bateria|piano|beat|grave|e|com|para|de|do|da|em|no|na|um|uma|muito|bem)\b/gi, " ")
+    .replace(/\b(sertanejo|universitário|forró|piseiro|pagode|bossa|mpb|funk|trap|gospel|worship|rock|pop|blues|soul|jazz|brasileiro|violão|sanfona|metais|marcante|voz|masculina|feminina|forte|animado|animada|expressiva|expressivo|emocionante|romântico|romântica|aço|baixo|marcado|refrão|grudento|cantar|cantando|canta|junto|afinada|claro|português|guitarra|bateria|piano|beat|grave|e|com|para|de|do|da|em|no|na|um|uma|muito|bem)\b/gi, " ")
+    .replace(/(^|\s)(órgão|orgao)(?=\s|,|$)/gi, " ")
     .replace(/[,.;:]/g, " ").replace(/\s+/g, " ").trim().slice(0, 42);
   // Hook de uma palavra só ("Expressiva") canta estranho: exige frase.
   const hook = theme && theme.length > 8 && theme.split(" ").length >= 2 && theme.split(" ").length <= 6 ? theme.charAt(0).toUpperCase() + theme.slice(1) : "Não fica parado, vai";
