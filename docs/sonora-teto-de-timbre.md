@@ -114,9 +114,8 @@ gerador genérico entrega.
 SFZ CC0 (VCSL/Salamander/Karoryfer) dobrando/substituindo bateria, baixo e
 piano via stems/lego. Ganho: "instrumento de verdade" sem sample library paga.
 
-**Fase 4 — só com receita/decisão dele:** XL turbo em GPU 16–24 GB
-(~US$0,74–0,99/h Modal, ~1–3 min/música ⇒ centavos por música quente, cold
-start à parte), HeartMuLa como motor B em A/B cego pt-BR, LoRA de estilo
+**Fase 4 — só com receita/decisão dele:** HeartMuLa como motor B em A/B cego
+pt-BR, GPU maior/fila quente para matar o cold start, LoRA de estilo
 HENIZA com catálogo próprio autorizado (oficial: ~8 músicas ≈ 1 h em GPU
 12 GB), fila prioritária e WAV/stems como produto pago. SFT só onde o CFG
 resolver prompt que o turbo erra, provado em A/B.
