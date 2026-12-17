@@ -93,7 +93,11 @@ const BR_PRESETS = [
   { name: "Rock nacional", prompt: "rock nacional brasileiro, guitarras com drive, bateria seca, baixo pulsante, refrão de arena, voz rasgada, português brasileiro claro" },
 ];
 const STRUCTURE_TAGS = ["[verse]", "[pre-chorus]", "[chorus]", "[bridge]", "[outro]"];
-type Take = { url: string; name: string; seed?: number; seconds: number; model: string };
+type ProductionInfo = {
+  ficha?: any; masterizado?: boolean; ganhoMasterDb?: number; alvoLufs?: number; aviso?: string;
+  analise?: { duracaoSegundos: number; lufsEstimado: number; picoDb: number; dinamicaDb: number; silencioPct: number; vozFaixaPct: number; nota: number; criterios: Record<string, number> };
+};
+type Take = { url: string; name: string; seed?: number; seconds: number; model: string; production?: ProductionInfo | null };
 type HistoryItem = { at: string; prompt: string; seed?: number; duration: number; seconds: number; model: string };
 
 type Mode = "clip" | "full";
@@ -115,7 +119,9 @@ export const RealAudioStudio: React.FC = () => {
   const [elapsed, setElapsed] = useState(0);
   const [jobStage, setJobStage] = useState("");
   const [downloadName, setDownloadName] = useState("sonora-musica.wav");
-  const [takes, setTakes] = useState(1);
+  const [takes, setTakes] = useState(2);
+  const [productionMode, setProductionMode] = useState(true);
+  const [production, setProduction] = useState<ProductionInfo | null>(null);
   const [results, setResults] = useState<Take[]>([]);
   const [loop, setLoop] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>(() => { try { return JSON.parse(localStorage.getItem("sonora_history") || "[]"); } catch { return []; } });
@@ -152,7 +158,7 @@ export const RealAudioStudio: React.FC = () => {
     setElapsed(0);
     startedRef.current = Date.now();
     try {
-      const requestBody = { prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, durationSeconds: mode === "clip" ? 30 : duration, seed: seed.trim() ? Number(seed.trim()) + take : undefined, hfToken: hfToken.trim() || undefined, accessCode: accessCode.trim() || undefined };
+      const requestBody = { prompt: prompt.trim(), lyrics: lyrics.trim(), mode, instrumental, production: productionMode && engine === "ace", durationSeconds: mode === "clip" ? 30 : duration, seed: seed.trim() ? Number(seed.trim()) + take : undefined, hfToken: hfToken.trim() || undefined, accessCode: accessCode.trim() || undefined };
       let data: any = null;
       // Cache local: seed explícita + mesmos parâmetros = mesma música.
       const cacheMaterial = engine === "ace" && requestBody.seed !== undefined
@@ -173,8 +179,10 @@ export const RealAudioStudio: React.FC = () => {
         }).catch(() => null);
         const submitted = await submitRes?.json().catch(() => null);
         if (!submitRes?.ok || !submitted) throw new Error(submitted?.error || "Não foi possível gerar o áudio real.");
+        if (submitted.production?.ficha) setProduction(submitted.production);
         if (submitted.status === "done") {
           data = submitted.result;
+          if (submitted.production) data = { ...data, production: submitted.production };
         } else if (submitted.jobToken) {
           try { localStorage.setItem("sonora_pending_job", submitted.jobToken); } catch {}
           const deadline = Date.now() + 290000;
@@ -188,7 +196,7 @@ export const RealAudioStudio: React.FC = () => {
             if (!state) continue;
             submitted.status = state.status;
             if (typeof state.progress === "number") setJobStage(`Gerando a música… ${Math.round(state.progress * 100)}%`);
-            if (state.status === "done") { data = state.result; break; }
+            if (state.status === "done") { data = state.production ? { ...state.result, production: state.production } : state.result; break; }
             if (state.status === "error") throw new Error(state.error || "A geração falhou. Tente novamente.");
           }
           try { localStorage.removeItem("sonora_pending_job"); } catch {}
@@ -220,13 +228,15 @@ export const RealAudioStudio: React.FC = () => {
       if (!data?.audioBase64) throw new Error("Não foi possível gerar o áudio real.");
       const bytes = Uint8Array.from(atob(data.audioBase64), (c) => c.charCodeAt(0));
       const mime = detectAudioMime(bytes, data.mimeType);
-      const blob = await normalizePeak(new Blob([bytes], { type: mime }));
+      const rawBlob = new Blob([bytes], { type: mime });
+      const blob = data.production?.masterizado ? rawBlob : await normalizePeak(rawBlob);
       setDownloadName(`sonora-musica.${extensionFor(blob.type || mime)}`);
       // Não revogar o URL anterior: a lista de tomadas continua usando ele.
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       setAudioUrl(url);
       setResultLyrics(data.lyrics || "");
+      if (data.production) setProduction(data.production);
       setMeta(`${data.model} · custo estimado US$ ${Number(data.estimatedCostUsd || 0).toFixed(2)}${data.seed !== undefined && data.seed !== null ? ` · seed ${data.seed} (reuse para repetir o resultado)` : ""} · gerado em ${Math.floor((Date.now() - startedRef.current) / 1000)}s`);
       try {
         await saveVaultSong({
@@ -243,7 +253,7 @@ export const RealAudioStudio: React.FC = () => {
         try { localStorage.setItem("sonora_usage", JSON.stringify({ day: new Date().toISOString().slice(0, 7), count: next })); } catch {}
         return next;
       });
-      setResults((prev) => [{ url, name: `sonora-musica.${extensionFor(blob.type || mime)}`, seed: data.seed, seconds: Math.floor((Date.now() - startedRef.current) / 1000), model: data.model }, ...prev].slice(0, 8));
+      setResults((prev) => [{ url, name: `sonora-musica.${extensionFor(blob.type || mime)}`, seed: data.seed, seconds: Math.floor((Date.now() - startedRef.current) / 1000), model: data.model, production: data.production || null }, ...prev].slice(0, 8));
       const item: HistoryItem = { at: new Date().toISOString(), prompt: prompt.trim(), seed: data.seed, duration: mode === "clip" ? 30 : duration, seconds: Math.floor((Date.now() - startedRef.current) / 1000), model: data.model };
       setHistory((prev) => { const next = [item, ...prev].slice(0, 30); try { localStorage.setItem("sonora_history", JSON.stringify(next)); } catch {} return next; });
       return true;
@@ -260,10 +270,11 @@ export const RealAudioStudio: React.FC = () => {
       <header className="flex items-start gap-3">
         <AudioLines className="mt-1 text-emerald-300" size={22} />
         <div>
-          <h3 className="font-bold text-lg">Motor de áudio real · {engine === "ace" ? "ACE-Step 1.5 (grátis)" : "Lyria 3.5"}</h3>
+          <h3 className="font-bold text-lg">Produção profissional HENIZA · {engine === "ace" ? "ACE-Step 1.5 (grátis)" : "Lyria 3.5"}</h3>
           <p className="text-sm opacity-80">
-            Este é o fluxo principal: música cantada de verdade. A prévia sintetizada, mais abaixo, é só para testar arranjo.
-            ACE-Step é modelo aberto e gratuito; Lyria é opcional, com chave paga própria.
+            Nossa ferramenta de produção: ficha musical, arranjo humanizado, tomadas analisadas e masterização.
+            O motor de geração é o ACE-Step, modelo aberto e gratuito; Lyria é opcional, com chave paga própria.
+            A prévia sintetizada, mais abaixo, é só para testar arranjo.
           </p>
         </div>
       </header>
@@ -340,6 +351,10 @@ export const RealAudioStudio: React.FC = () => {
           <input type="checkbox" checked={instrumental} onChange={(e) => setInstrumental(e.target.checked)} />
           Só instrumental
         </label>
+        <label className="flex items-center gap-2 text-sm" title="Ficha de produção, análise objetiva das tomadas e masterização para cerca de -14 LUFS">
+          <input type="checkbox" checked={productionMode} onChange={(e) => setProductionMode(e.target.checked)} />
+          Produção profissional
+        </label>
         <button
           type="button"
           onClick={generate}
@@ -376,6 +391,35 @@ export const RealAudioStudio: React.FC = () => {
         />
       </details>
       <p className="text-xs opacity-70">Plano grátis: 3 músicas completas por mês · você usou {usedToday} neste mês neste navegador{hfToken.trim() ? " · token próprio ativo" : ""}.</p>
+      {productionMode && (
+        <div className="rounded-xl border border-emerald-400/30 bg-black/30 p-3 text-sm space-y-2">
+          <p className="font-bold">Etapas da produção</p>
+          <ol className="flex flex-wrap gap-2 text-xs">
+            {["1 · Ficha de produção", "2 · Geração das tomadas", "3 · Análise objetiva", "4 · Masterização (-14 LUFS)", "5 · Entrega"].map((etapa) => (
+              <li key={etapa} className="rounded-full border border-emerald-400/40 px-3 py-1">{etapa}</li>
+            ))}
+          </ol>
+          {production?.ficha && (
+            <div className="grid gap-1 text-xs opacity-90 sm:grid-cols-2">
+              <p><strong>Gênero:</strong> {production.ficha.genero} · {production.ficha.bpm} BPM · tom sugerido {production.ficha.tomSugerido}</p>
+              <p><strong>Estrutura:</strong> {production.ficha.estrutura}</p>
+              <p><strong>Dinâmica:</strong> {production.ficha.dinamica}</p>
+              <p><strong>Voz:</strong> {production.ficha.voz}</p>
+              <p><strong>Letra:</strong> {production.ficha.letra}</p>
+              <p><strong>Masterização:</strong> {production.ficha.masterizacao}</p>
+            </div>
+          )}
+          {production?.analise && (
+            <p className="text-xs">
+              <strong>Análise da última tomada: nota {production.analise.nota}/100</strong> · volume estimado {production.analise.lufsEstimado} LUFS
+              {production.masterizado ? ` · masterizado (ganho ${production.ganhoMasterDb} dB, alvo ${production.alvoLufs} LUFS)` : " · sem masterização"}
+              {" "}· dinâmica {production.analise.dinamicaDb} dB · silêncio {production.analise.silencioPct}% · faixa da voz {production.analise.vozFaixaPct}%
+              {production.aviso ? ` · ${production.aviso}` : ""}
+            </p>
+          )}
+          <p className="text-xs opacity-70">A nota compara tomadas por critérios objetivos (voz, volume, dinâmica, silêncio e duração). Quem decide a melhor é o seu ouvido.</p>
+        </div>
+      )}
       {busy && (
         <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm" role="status">
           <p className="font-semibold">{stage}</p>
@@ -425,14 +469,19 @@ export const RealAudioStudio: React.FC = () => {
       {results.length > 1 && (
         <div className="space-y-2">
           <h4 className="font-bold">Tomadas geradas — ouça e escolha a melhor</h4>
-          {results.map((take, i) => (
-            <div key={`${take.url}-${i}`} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3">
-              <span className="text-sm font-semibold">Tomada {results.length - i}{take.seed !== undefined ? ` · seed ${take.seed}` : ""} · {take.seconds}s</span>
+          {results.map((take, i) => {
+            const nota = take.production?.analise?.nota;
+            const melhorNota = Math.max(...results.map((t) => t.production?.analise?.nota ?? -1));
+            const recomendada = nota !== undefined && nota === melhorNota && results.length > 1;
+            return (
+            <div key={`${take.url}-${i}`} className={`flex flex-wrap items-center gap-3 rounded-xl border p-3 ${recomendada ? "border-emerald-400/60 bg-emerald-400/10" : "border-white/10 bg-black/30"}`}>
+              <span className="text-sm font-semibold">Tomada {results.length - i}{take.seed !== undefined ? ` · seed ${take.seed}` : ""} · {take.seconds}s{nota !== undefined ? ` · nota ${nota}/100` : ""}{recomendada ? " · ★ recomendada pela análise" : ""}</span>
               <audio controls src={take.url} className="min-w-56 flex-1" />
               <a href={take.url} download={take.name} className="font-semibold text-emerald-300">Baixar</a>
               {take.seed !== undefined && <button type="button" onClick={() => setSeed(String(take.seed))} className="text-sm underline">Reusar seed</button>}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       {history.length > 0 && (

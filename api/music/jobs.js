@@ -15,6 +15,7 @@ import {
   normalizeInput, ProviderError, readJobToken, signJobToken,
 } from "../_lib/music/provider.js";
 import { checkMonthlyLimit, hasAccessCode, LIMIT_ERROR } from "../_lib/music/limits.js";
+import { applyProduction, buildProductionSheet } from "../_lib/music/production.js";
 
 export const config = { maxDuration: 300 };
 
@@ -32,16 +33,24 @@ export default async function handler(req, res) {
   }
 }
 
+// Produção profissional HENIZA: ficha + análise + masterização sobre o
+// resultado do motor. Sem production:true, o fluxo antigo não muda.
+function withProduction(result, sheet) {
+  if (!sheet || !result) return { result, production: null };
+  return applyProduction(result, sheet);
+}
+
 async function submit(req, res) {
   const body = req.body || {};
   if (!body.prompt && !body.lyrics) {
     return res.status(400).json({ status: "error", error: "Descreva a música ou envie a letra.", code: "INVALID_INPUT" });
   }
   const input = normalizeInput(body);
+  const sheet = body.production ? buildProductionSheet(body, input) : null;
   const key = input.seedProvided ? cacheKey(input) : null;
   if (key) {
     const cached = cacheGet(key);
-    if (cached) return res.status(200).json({ status: "done", cached: true, result: cached });
+    if (cached) { const p = withProduction(cached, sheet); return res.status(200).json({ status: "done", cached: true, result: p.result, production: p.production }); }
   }
   const exempt = Boolean(body.hfToken) || hasAccessCode(body.accessCode);
   if (!checkMonthlyLimit(req, exempt)) {
@@ -60,22 +69,25 @@ async function submit(req, res) {
       submitted = await fallback.submit(input, ctx);
       if (submitted.status === "done") {
         if (key) cacheSet(key, submitted.result);
-        return res.status(200).json({ status: "done", provider: "hf-space", fellBack: true, result: submitted.result });
+        const p = withProduction(submitted.result, sheet);
+        return res.status(200).json({ status: "done", provider: "hf-space", fellBack: true, result: p.result, production: p.production });
       }
     }
     throw err;
   }
   if (submitted.status === "done") {
     if (key) cacheSet(key, submitted.result);
-    return res.status(200).json({ status: "done", provider: name, fellBack, result: submitted.result });
+    const p = withProduction(submitted.result, sheet);
+    return res.status(200).json({ status: "done", provider: name, fellBack, result: p.result, production: p.production });
   }
   const jobToken = signJobToken({
     provider: name,
     providerJobId: submitted.providerJobId,
     input: { seed: input.seed, durationSeconds: input.durationSeconds, lyrics: input.lyrics },
     cacheKey: key,
+    sheet,
   });
-  return res.status(202).json({ status: submitted.status || "queued", provider: name, fellBack, jobToken });
+  return res.status(202).json({ status: submitted.status || "queued", provider: name, fellBack, jobToken, production: sheet ? { ficha: sheet } : null });
 }
 
 async function poll(req, res) {
@@ -87,11 +99,13 @@ async function poll(req, res) {
   const provider = getProvider(payload.provider);
   const state = await provider.poll(payload.providerJobId, { input: payload.input });
   if (state.status === "done" && payload.cacheKey) cacheSet(payload.cacheKey, state.result);
+  const p = state.status === "done" ? withProduction(state.result, payload.sheet || null) : { result: state.result || null, production: null };
   return res.status(200).json({
     status: state.status,
     provider: payload.provider,
     progress: state.progress ?? null,
-    result: state.result || null,
+    result: p.result,
+    production: p.production,
     error: state.error?.message || null,
     code: state.error?.code || null,
   });
