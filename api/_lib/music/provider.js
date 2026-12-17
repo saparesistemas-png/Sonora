@@ -74,21 +74,21 @@ function autoLyrics(prompt) {
   // Letra original simples, linhas curtas e refrão cedo: é o formato que o
   // ACE-Step canta com clareza em português. O tema do pedido entra no refrão.
   const theme = String(prompt || "")
-    .replace(/\b(sertanejo|universitário|forró|piseiro|pagode|bossa|mpb|funk|trap|gospel|worship|rock|pop|brasileiro|violão|sanfona|voz|masculina|feminina|forte|animado|animada)\b/gi, " ")
+    .replace(/\b(sertanejo|universitário|forró|piseiro|pagode|bossa|mpb|funk|trap|gospel|worship|rock|pop|brasileiro|violão|sanfona|voz|masculina|feminina|forte|animado|animada|aço|baixo|marcado|refrão|grudento|cantar|junto|afinada|claro|português|guitarra|bateria|piano|beat|grave|e|com|para|de|do|da|em|no|na|um|uma|muito|bem)\b/gi, " ")
     .replace(/[,.;:]/g, " ").replace(/\s+/g, " ").trim().slice(0, 42);
-  const hook = theme && theme.length > 8 ? theme.charAt(0).toUpperCase() + theme.slice(1) : "Não fica parado, vai";
+  const hook = theme && theme.length > 8 && theme.split(" ").length <= 6 ? theme.charAt(0).toUpperCase() + theme.slice(1) : "Não fica parado, vai";
   return [
-    "[verse]",
-    "Não fica parado, vai",
-    "Quem tem fé não volta atrás",
-    "Levanta a cabeça, irmão",
-    "Segue firme o coração",
-    "",
     "[chorus]",
     hook,
     "Deus já abriu o caminho",
     "Segue firme, confiante",
     "Nunca vai estar sozinho",
+    "",
+    "[verse]",
+    "Não fica parado, vai",
+    "Quem tem fé não volta atrás",
+    "Levanta a cabeça, irmão",
+    "Segue firme o coração",
     "",
     "[verse]",
     "A estrada chama teu nome",
@@ -151,8 +151,11 @@ export function normalizeInput(body = {}) {
   const instrumental = Boolean(body.instrumental);
   const durationSeconds = Math.min(180, Math.max(10, Number(body.durationSeconds) || 90));
   let prompt = String(body.prompt || "").trim();
-  if (!instrumental && !/\b(vocal|voice|singing|singer|voz|cantando|cantor|cantora)\b/i.test(prompt)) {
-    prompt = [prompt, "strong lead vocal singing in Brazilian Portuguese, clear upfront vocals, catchy chorus, polished production"]
+  if (!instrumental) {
+    // Preset "voz clara": arranjo espaçoso e dicção inteligível valem mais
+    // que parede de som. Sem isto, prompt que já menciona "voz" passava cru
+    // e o modelo entregava mix denso, alto e com a letra embolada.
+    prompt = [prompt, "clean spacious arrangement, clear upfront lead vocal singing in Brazilian Portuguese, intelligible diction, polished balanced mix, no heavy autotune, no muddy bass"]
       .filter(Boolean).join(", ");
   }
   if (instrumental && !/\binstrumental\b/i.test(prompt)) {

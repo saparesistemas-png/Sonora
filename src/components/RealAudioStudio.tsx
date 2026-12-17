@@ -320,7 +320,7 @@ export const RealAudioStudio: React.FC = () => {
             Duração
             <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="rounded-full border border-white/15 bg-black/30 px-3 py-2">
               <option value={60}>60s (mais rápido)</option>
-              <option value={90}>90s</option>
+              <option value={90}>90s (recomendado)</option>
               <option value={120}>120s</option>
             </select>
           </label>
