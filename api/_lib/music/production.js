@@ -9,6 +9,7 @@
 // analisa/masteriza o WAV devolvido pelo motor. Ver
 // docs/sonora-producao-propria.md para a arquitetura completa e limites.
 import { humanArrangement } from "./provider.js";
+import { encodeMp3, integratedLufs, masterTimbre, spectralProfile, stereoProfile, timbreScore, truePeakDb } from "./timbre.js";
 
 const GENRES = [
   [/blues|soul|jazz|r&b|rnb/i, { nome: "Blues soul pop", tom: "Mi maior (E)", estrutura: "Intro de guitarra → verso → pré-refrão → refrão com metais → ponte → refrão final" }],
@@ -47,7 +48,7 @@ export function buildProductionSheet(body = {}, input = {}) {
     letra: input.instrumental
       ? "Sem letra (instrumental)"
       : `${sungLines.length} linhas cantadas, média de ${avgWords.toFixed(1)} palavras por linha (métrica curta e cantável), refrão cedo`,
-    masterizacao: "Normalização para cerca de -14 LUFS (padrão de streaming), teto de pico -1 dB, fades suaves de entrada e saída",
+    masterizacao: "Master HENIZA: LUFS integrado (ponderação K) mirando -14, limiter lookahead próprio com teto -1 dBTP, polimento de timbre e entrega MP3 192 kbps leve para o celular",
     etapas: ["Ficha de produção", "Geração das tomadas", "Análise objetiva", "Masterização", "Entrega"],
   };
 }
@@ -197,9 +198,8 @@ export function analyzeWav(buf, targetSeconds = 90) {
     sumSq += s * s;
   }
   const rms = Math.sqrt(sumSq / frames);
-  // LUFS estimado a partir do RMS (sem ponderação K): serve para comparar
-  // tomadas e mirar o padrão de streaming, não é medição de laboratório.
-  const lufsEstimado = rms > 0 ? 20 * Math.log10(rms) - 0.691 : -70;
+  // LUFS integrado BS.1770 (ponderação K + gates), componente próprio.
+  const lufsEstimado = integratedLufs(channelsData, sampleRate);
   // Dinâmica e silêncio por janelas de 100 ms.
   const win = Math.max(1, Math.floor(sampleRate / 10));
   const levels = [];
@@ -215,16 +215,22 @@ export function analyzeWav(buf, targetSeconds = 90) {
   const pct = (p) => levels[Math.min(levels.length - 1, Math.floor(levels.length * p))] ?? -70;
   const dinamicaDb = Math.max(0, pct(0.95) - pct(0.2));
   const silencioPct = levels.length ? (silent / levels.length) * 100 : 100;
-  const voz = voiceBandRatio(mono, sampleRate);
+  const perfil = spectralProfile(mono, sampleRate);
+  const voz = perfil ? perfil.vozFaixaPct / 100 : voiceBandRatio(mono, sampleRate);
+  const estereo = stereoProfile(channelsData);
+  const timbre = timbreScore(perfil, estereo);
+  const picoVerdadeiroDb = truePeakDb(channelsData);
+  const crestDb = rms > 0 && peak > 0 ? 20 * Math.log10(peak / rms) : 0;
   const duracao = frames / sampleRate;
 
   // Pontuação 0–100 transparente: cada critério aparece na tela.
   const criterios = {
-    vozPresente: Math.round(Math.min(1, voz / 0.35) * 30),
-    volume: Math.round(Math.max(0, 1 - Math.abs(lufsEstimado + 14) / 8) * 25),
-    dinamica: Math.round(Math.min(1, dinamicaDb / 12) * 20),
-    semSilencio: Math.round(Math.max(0, 1 - silencioPct / 40) * 15),
-    duracao: Math.round(Math.max(0, 1 - Math.abs(duracao - targetSeconds) / Math.max(10, targetSeconds)) * 10),
+    vozPresente: Math.round(Math.min(1, voz / 0.35) * 25),
+    timbre: Math.round((timbre / 100) * 25),
+    volume: Math.round(Math.max(0, 1 - Math.abs(lufsEstimado + 14) / 8) * 20),
+    dinamica: Math.round(Math.min(1, dinamicaDb / 12) * 15),
+    semSilencio: Math.round(Math.max(0, 1 - silencioPct / 40) * 10),
+    duracao: Math.round(Math.max(0, 1 - Math.abs(duracao - targetSeconds) / Math.max(10, targetSeconds)) * 5),
   };
   const nota = Object.values(criterios).reduce((a, b) => a + b, 0);
   return {
@@ -236,6 +242,11 @@ export function analyzeWav(buf, targetSeconds = 90) {
       dinamicaDb: Number(dinamicaDb.toFixed(1)),
       silencioPct: Number(silencioPct.toFixed(1)),
       vozFaixaPct: Number((voz * 100).toFixed(1)),
+      timbre,
+      perfilEspectral: perfil,
+      estereo,
+      picoVerdadeiroDb: Number(picoVerdadeiroDb.toFixed(1)),
+      crestDb: Number(crestDb.toFixed(1)),
       nota,
       criterios,
     },
@@ -282,15 +293,30 @@ export function applyProduction(result, sheet) {
     if (!analyzed) {
       return { result, production: { ficha: sheet, masterizado: false, aviso: "Áudio fora do formato WAV: entregue sem masterização." } };
     }
-    const mastered = masterWav(analyzed.wav, analyzed.analise.lufsEstimado);
-    if (!mastered) return { result, production: { ficha: sheet, masterizado: false, analise: analyzed.analise } };
+    const mastered = masterTimbre(analyzed.wav, -14);
+    // Entrega leve: MP3 192 kbps (cerca de 8x menor que o WAV no celular).
+    // Se o encoder falhar, entrega o WAV masterizado sem fingir MP3.
+    let audioBuffer; let mimeType; let formato;
+    try {
+      audioBuffer = encodeMp3(mastered.channelsData, analyzed.wav.sampleRate, 192);
+      mimeType = "audio/mpeg"; formato = "MP3 192 kbps";
+    } catch {
+      audioBuffer = writeWav16({ sampleRate: analyzed.wav.sampleRate, channelsData: mastered.channelsData });
+      mimeType = "audio/wav"; formato = "WAV 16-bit";
+    }
     return {
-      result: { ...result, mimeType: "audio/wav", audioBase64: mastered.buffer.toString("base64") },
+      result: { ...result, mimeType, audioBase64: audioBuffer.toString("base64") },
       production: {
         ficha: sheet,
         masterizado: true,
         analise: analyzed.analise,
         ganhoMasterDb: mastered.ganhoDb,
+        reducaoLimiterDb: mastered.reducaoMaxDb,
+        lufsAntes: mastered.lufsAntes,
+        lufsDepois: mastered.lufsDepois,
+        truePeakDb: mastered.truePeakDb,
+        formatoEntrega: formato,
+        tamanhoKb: Math.round(audioBuffer.length / 1024),
         alvoLufs: -14,
       },
     };

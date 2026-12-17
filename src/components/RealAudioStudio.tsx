@@ -95,7 +95,9 @@ const BR_PRESETS = [
 const STRUCTURE_TAGS = ["[verse]", "[pre-chorus]", "[chorus]", "[bridge]", "[outro]"];
 type ProductionInfo = {
   ficha?: any; masterizado?: boolean; ganhoMasterDb?: number; alvoLufs?: number; aviso?: string;
-  analise?: { duracaoSegundos: number; lufsEstimado: number; picoDb: number; dinamicaDb: number; silencioPct: number; vozFaixaPct: number; nota: number; criterios: Record<string, number> };
+  reducaoLimiterDb?: number; lufsAntes?: number; lufsDepois?: number; truePeakDb?: number;
+  formatoEntrega?: string; tamanhoKb?: number;
+  analise?: { duracaoSegundos: number; lufsEstimado: number; picoDb: number; dinamicaDb: number; silencioPct: number; vozFaixaPct: number; nota: number; criterios: Record<string, number>; timbre?: number; perfilEspectral?: any; estereo?: any; picoVerdadeiroDb?: number; crestDb?: number };
 };
 type Take = { url: string; name: string; seed?: number; seconds: number; model: string; production?: ProductionInfo | null };
 type HistoryItem = { at: string; prompt: string; seed?: number; duration: number; seconds: number; model: string };
@@ -395,7 +397,7 @@ export const RealAudioStudio: React.FC = () => {
         <div className="rounded-xl border border-emerald-400/30 bg-black/30 p-3 text-sm space-y-2">
           <p className="font-bold">Etapas da produção</p>
           <ol className="flex flex-wrap gap-2 text-xs">
-            {["1 · Ficha de produção", "2 · Geração das tomadas", "3 · Análise objetiva", "4 · Masterização (-14 LUFS)", "5 · Entrega"].map((etapa) => (
+            {["1 · Ficha de produção", "2 · Geração das tomadas", "3 · Análise objetiva", "4 · Master HENIZA (-14 LUFS + limiter)", "5 · Entrega MP3 leve"].map((etapa) => (
               <li key={etapa} className="rounded-full border border-emerald-400/40 px-3 py-1">{etapa}</li>
             ))}
           </ol>
@@ -411,13 +413,15 @@ export const RealAudioStudio: React.FC = () => {
           )}
           {production?.analise && (
             <p className="text-xs">
-              <strong>Análise da última tomada: nota {production.analise.nota}/100</strong> · volume estimado {production.analise.lufsEstimado} LUFS
-              {production.masterizado ? ` · masterizado (ganho ${production.ganhoMasterDb} dB, alvo ${production.alvoLufs} LUFS)` : " · sem masterização"}
+              <strong>Análise da última tomada: nota {production.analise.nota}/100</strong>
+              {production.analise.timbre !== undefined ? ` · timbre ${production.analise.timbre}/100` : ""} · volume {production.analise.lufsEstimado} LUFS
+              {production.masterizado ? ` · master HENIZA ${production.lufsAntes} → ${production.lufsDepois} LUFS (limiter ${production.reducaoLimiterDb} dB, pico ${production.truePeakDb} dBTP, ${production.formatoEntrega} · ${production.tamanhoKb} KB)` : " · sem masterização"}
               {" "}· dinâmica {production.analise.dinamicaDb} dB · silêncio {production.analise.silencioPct}% · faixa da voz {production.analise.vozFaixaPct}%
+              {production.analise.perfilEspectral ? ` · graves ${production.analise.perfilEspectral.bandasPct.graves}% · presença ${production.analise.perfilEspectral.bandasPct.presenca}% · ar ${production.analise.perfilEspectral.bandasPct.ar}%` : ""}
               {production.aviso ? ` · ${production.aviso}` : ""}
             </p>
           )}
-          <p className="text-xs opacity-70">A nota compara tomadas por critérios objetivos (voz, volume, dinâmica, silêncio e duração). Quem decide a melhor é o seu ouvido.</p>
+          <p className="text-xs opacity-70">A nota compara tomadas por critérios objetivos (voz, timbre, volume, dinâmica, silêncio e duração). Quem decide a melhor é o seu ouvido.</p>
         </div>
       )}
       {busy && (
