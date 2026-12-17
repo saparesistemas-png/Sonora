@@ -70,7 +70,69 @@ const TAG_MAP = [
   [/\[final\]/gi, "[outro]"],
 ];
 
-function autoLyrics(prompt) {
+// Preset "arranjo humanizado": o turbo tende a loop quantizado, bateria
+// reta e synth genérico — o "robotizado" que o Natanael ouviu. O antídoto
+// no caption é descrever uma banda de verdade tocando junta: groove com
+// swing/pocket, dinâmica entre verso e refrão, viradas, instrumentos reais
+// nomeados por gênero brasileiro e espaço para respirar. Gênero eletrônico
+// (funk/trap) não vira banda: humaniza o groove sem descaracterizar.
+const HUMAN_COMMON =
+  "human musicians playing together in one room, natural groove with subtle swing and laid-back pocket, " +
+  "organic timing, dynamic build from soft intimate verse to bigger open chorus, breathing space between phrases, " +
+  "no quantized loop, no generic synth, no robotic MIDI feel";
+const GENRE_ARRANGEMENTS = [
+  [/sertanejo|mod[aã]o|viola caipira/i, {
+    bpm: 96,
+    text: "live Brazilian sertanejo band, acoustic guitar fingerpicking in the verses and loose strumming in the chorus, " +
+      "accordion answering the vocal phrases, melodic electric bass with passing notes, live drums with ghost notes, " +
+      "fills and crash accents on transitions, warm electric piano with sustain pedal",
+  }],
+  [/gospel|worship|louvor/i, {
+    bpm: 72,
+    text: "live worship band, piano with sustain pedal, ambient electric guitar, melodic bass, live drums with tom builds, " +
+      "soft backing choir joining the final chorus, emotional dynamic swell",
+  }],
+  [/pagode|samba/i, {
+    bpm: 100,
+    text: "live pagode band, cavaquinho, pandeiro and tantan groove, surdo marking the swing, nylon guitar, " +
+      "call-and-response backing vocals, playful rhythmic accents",
+  }],
+  [/forr[óo]|piseiro|xote|bai[ãa]o/i, {
+    bpm: 140,
+    text: "live forró band, accordion leading the melody, zabumba and triangle groove, acoustic guitar, " +
+      "dancing swing, accordion fills answering the vocal",
+  }],
+  [/bossa|mpb/i, {
+    bpm: 120,
+    text: "live Brazilian MPB band, nylon-string guitar fingerstyle, brushed drums, upright bass walking lines, " +
+      "piano with rich voicings, intimate warm room sound",
+  }],
+  [/funk|trap|phonk|eletr[ôo]nic|house|techno/i, {
+    bpm: 0,
+    text: "humanized groove, swung hi-hats with velocity variation, 808 bass slides, dynamic drops and risers, " +
+      "punchy drums that breathe, not a flat repetitive loop",
+  }],
+  [/rock/i, {
+    bpm: 120,
+    text: "live rock band, real drums with fills, electric guitar riffs and arpeggios, melodic bass, " +
+      "dynamic quiet verse and explosive chorus",
+  }],
+];
+const DEFAULT_ARRANGEMENT = {
+  bpm: 0,
+  text: "live Brazilian pop band, acoustic guitar fingerpicking and strumming, piano with sustain pedal, " +
+    "melodic electric bass with passing notes, live drums with ghost notes, fills and crash accents on transitions",
+};
+
+export function humanArrangement(prompt, genreHint = "") {
+  const haystack = `${genreHint} ${prompt || ""}`;
+  for (const [re, arrangement] of GENRE_ARRANGEMENTS) {
+    if (re.test(haystack)) return arrangement;
+  }
+  return DEFAULT_ARRANGEMENT;
+}
+
+function autoLyrics(prompt, durationSeconds = 90) {
   // Letra original simples, linhas curtas e refrão cedo: é o formato que o
   // ACE-Step canta com clareza em português. O tema do pedido entra no refrão.
   const theme = String(prompt || "")
@@ -95,6 +157,18 @@ function autoLyrics(prompt) {
     "O vento empurra você",
     "Quem nasceu para vencer",
     "Não tem medo de viver",
+    // Música completa ganha pré-refrão e ponte: variação de estrutura é o
+    // que quebra o loop e dá respiro/dinâmica ao arranjo.
+    ...(durationSeconds > 65 ? [
+      "",
+      "[pre-chorus]",
+      "Respira fundo e acredita",
+      "A vitória está tão perto",
+      "",
+      "[bridge]",
+      "Se o vento soprar mais forte",
+      "Segura firme a tua fé",
+    ] : []),
     "",
     "[chorus]",
     hook,
@@ -136,7 +210,7 @@ export function normalizeLyrics(rawLyrics, { instrumental, prompt, durationSecon
   if (instrumental) return "";
   let lyrics = String(rawLyrics || "").trim();
   const sungLines = lyrics.split("\n").filter((l) => l.trim() && !/^\[.*\]$/.test(l.trim()));
-  if (sungLines.length < 2) lyrics = autoLyrics(prompt);
+  if (sungLines.length < 2) lyrics = autoLyrics(prompt, durationSeconds);
   for (const [re, tag] of TAG_MAP) lyrics = lyrics.replace(re, tag);
   if (!/\[(verse|chorus)\]/i.test(lyrics)) {
     const lines = lyrics.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -151,13 +225,19 @@ export function normalizeInput(body = {}) {
   const instrumental = Boolean(body.instrumental);
   const durationSeconds = Math.min(180, Math.max(10, Number(body.durationSeconds) || 90));
   let prompt = String(body.prompt || "").trim();
-  if (!instrumental) {
-    // Preset "voz clara": arranjo espaçoso e dicção inteligível valem mais
-    // que parede de som. Sem isto, prompt que já menciona "voz" passava cru
-    // e o modelo entregava mix denso, alto e com a letra embolada.
-    prompt = [prompt, "clean spacious arrangement, clear upfront lead vocal singing in Brazilian Portuguese, intelligible diction, polished balanced mix, no heavy autotune, no muddy bass"]
-      .filter(Boolean).join(", ");
-  }
+  // Presets "voz clara" + "arranjo humanizado": dicção inteligível e banda
+  // de verdade tocando junta. Sem isto, o turbo entrega mix denso, loop
+  // quantizado e synth genérico — som robotizado mesmo com a voz presente.
+  const arrangement = humanArrangement(prompt, body.genreHint);
+  const electronic = /funk|trap|phonk|eletr[ôo]nic|house|techno/i.test(`${body.genreHint || ""} ${prompt}`);
+  prompt = [
+    prompt,
+    arrangement.text,
+    electronic ? "" : HUMAN_COMMON,
+    instrumental ? "" :
+      "clear upfront lead vocal singing in Brazilian Portuguese, expressive human phrasing with breaths, " +
+      "intelligible diction, polished balanced mix, no heavy autotune, no muddy bass",
+  ].filter(Boolean).join(", ");
   if (instrumental && !/\binstrumental\b/i.test(prompt)) {
     prompt = [prompt, "instrumental, no vocals"].filter(Boolean).join(", ");
   }
@@ -169,7 +249,9 @@ export function normalizeInput(body = {}) {
     seed: seedProvided ? Math.trunc(Number(body.seed)) : Math.floor(Math.random() * 2_147_483_647),
     seedProvided,
     genreHint: body.genreHint ? String(body.genreHint) : "",
-    tempoHint: Number(body.tempoHint) || 0,
+    // BPM do gênero quando o usuário não escolheu: andamento coerente ajuda
+    // o groove a assentar em vez de o modelo chutar um loop qualquer.
+    tempoHint: Number(body.tempoHint) || arrangement.bpm || 0,
     keyHint: body.keyHint ? String(body.keyHint) : "",
     language: body.language ? String(body.language) : "pt",
   };
