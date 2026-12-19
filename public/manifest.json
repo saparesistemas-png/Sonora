@@ -1,7 +1,7 @@
 {
   "name": "Sonora AI Music Studio • Heniza Corp",
   "short_name": "Sonora Studio",
-  "description": "Estúdio inteligente de composição, arranjo em 18 ritmos, clonagem vocal, mixagem DAW e distribuição musical da Heniza Corp.",
+  "description": "Crie música completa com IA em português: letra automática, arranjo humanizado por gênero e produção profissional HENIZA. 3 músicas grátis por mês.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
